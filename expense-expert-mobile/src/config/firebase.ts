@@ -3,12 +3,13 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { getApp, getApps, initializeApp, FirebaseApp } from 'firebase/app';
 import {
   Auth,
+  connectAuthEmulator,
   getAuth,
   initializeAuth,
   // @ts-expect-error getReactNativePersistence is exported in RN bundle of firebase/auth
   getReactNativePersistence,
 } from 'firebase/auth';
-import { getFirestore, Firestore } from 'firebase/firestore';
+import { connectFirestoreEmulator, getFirestore, Firestore } from 'firebase/firestore';
 
 const firebaseConfig = {
   apiKey: process.env.EXPO_PUBLIC_FIREBASE_API_KEY || 'AIzaSyBoy87DRqSspwHhxsB6BKgVeDNcxJdXy-w',
@@ -36,5 +37,22 @@ if (Platform.OS === 'web') {
 }
 
 const db: Firestore = getFirestore(app);
+
+const globalForEmulators = globalThis as typeof globalThis & {
+  __FIREBASE_EMULATORS_CONNECTED__?: boolean;
+};
+
+if (
+  process.env.EXPO_PUBLIC_USE_FIREBASE_EMULATORS === 'true' &&
+  !globalForEmulators.__FIREBASE_EMULATORS_CONNECTED__
+) {
+  const authUrl = process.env.EXPO_PUBLIC_AUTH_EMULATOR_URL || 'http://127.0.0.1:9099';
+  const firestoreHost = process.env.EXPO_PUBLIC_FIRESTORE_EMULATOR_HOST || '127.0.0.1';
+  const firestorePort = Number(process.env.EXPO_PUBLIC_FIRESTORE_EMULATOR_PORT || 8080);
+
+  connectAuthEmulator(auth, authUrl, { disableWarnings: true });
+  connectFirestoreEmulator(db, firestoreHost, firestorePort);
+  globalForEmulators.__FIREBASE_EMULATORS_CONNECTED__ = true;
+}
 
 export { app, auth, db };

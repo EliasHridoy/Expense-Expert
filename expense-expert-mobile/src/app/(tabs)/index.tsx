@@ -139,6 +139,7 @@ export default function DashboardScreen() {
             {/* Hero Remaining Balance Card */}
             {summary && (
               <View
+                testID="dashboard-hero-card"
                 style={[
                   styles.heroCard,
                   {
@@ -148,7 +149,7 @@ export default function DashboardScreen() {
                 ]}
               >
                 <Text style={styles.heroLabel}>Remaining Balance</Text>
-                <Text style={styles.heroAmount}>
+                <Text testID="dashboard-hero-amount" style={styles.heroAmount}>
                   {summary.remaining < 0 ? '-' : ''}
                   {formatCurrency(Math.abs(summary.remaining))}
                 </Text>
@@ -163,63 +164,100 @@ export default function DashboardScreen() {
                       This Month: {formatCurrency(summary.currentMonthIncome)}
                     </Text>
                   </View>
+                  {summary.loansTakenIncome > 0 && (
+                    <View style={styles.heroPill}>
+                      <Text style={styles.heroPillText}>
+                        Borrowed: {formatCurrency(summary.loansTakenIncome)}
+                      </Text>
+                    </View>
+                  )}
                 </View>
               </View>
             )}
 
-            {/* 3 KPI Summary Cards */}
+            {/* 2x2 KPI Summary Grid */}
             {summary && (
-              <View style={styles.kpiRow}>
-                <TouchableOpacity
-                  onPress={() => router.push('/(tabs)/profile')}
-                  style={[
-                    styles.kpiCard,
-                    { backgroundColor: colors.surface, borderColor: colors.border },
-                  ]}
-                >
-                  <Text style={[styles.kpiLabel, { color: colors.textMuted }]}>
-                    Income
-                  </Text>
-                  <AmountText
-                    amount={summary.totalIncome}
-                    type="income"
-                    style={styles.kpiValue}
-                  />
-                </TouchableOpacity>
+              <View style={styles.kpiGrid}>
+                <View style={styles.kpiRow}>
+                  <TouchableOpacity
+                    testID="kpi-income"
+                    onPress={() => router.push('/(tabs)/profile')}
+                    style={[
+                      styles.kpiCard,
+                      { backgroundColor: colors.surface, borderColor: colors.border },
+                    ]}
+                  >
+                    <Text style={[styles.kpiLabel, { color: colors.textMuted }]}>
+                      Income
+                    </Text>
+                    <AmountText
+                      amount={summary.totalIncome}
+                      type="income"
+                      style={styles.kpiValue}
+                    />
+                  </TouchableOpacity>
 
-                <TouchableOpacity
-                  onPress={() => router.push('/(tabs)/expenses')}
-                  style={[
-                    styles.kpiCard,
-                    { backgroundColor: colors.surface, borderColor: colors.border },
-                  ]}
-                >
-                  <Text style={[styles.kpiLabel, { color: colors.textMuted }]}>
-                    Expenses ({summary.expenseCount})
-                  </Text>
-                  <AmountText
-                    amount={summary.totalExpenses}
-                    type="expense"
-                    style={styles.kpiValue}
-                  />
-                </TouchableOpacity>
+                  <TouchableOpacity
+                    testID="kpi-expenses"
+                    onPress={() => router.push('/(tabs)/expenses')}
+                    style={[
+                      styles.kpiCard,
+                      { backgroundColor: colors.surface, borderColor: colors.border },
+                    ]}
+                  >
+                    <Text style={[styles.kpiLabel, { color: colors.textMuted }]}>
+                      Expenses ({summary.expenseCount})
+                    </Text>
+                    <AmountText
+                      amount={summary.totalExpenses}
+                      type="expense"
+                      style={styles.kpiValue}
+                    />
+                  </TouchableOpacity>
+                </View>
 
-                <TouchableOpacity
-                  onPress={() => router.push('/(tabs)/savings')}
-                  style={[
-                    styles.kpiCard,
-                    { backgroundColor: colors.surface, borderColor: colors.border },
-                  ]}
-                >
-                  <Text style={[styles.kpiLabel, { color: colors.textMuted }]}>
-                    Savings
-                  </Text>
-                  <AmountText
-                    amount={summary.totalSavings}
-                    type="income"
-                    style={styles.kpiValue}
-                  />
-                </TouchableOpacity>
+                <View style={styles.kpiRow}>
+                  <TouchableOpacity
+                    testID="kpi-savings"
+                    onPress={() => router.push('/(tabs)/savings')}
+                    style={[
+                      styles.kpiCard,
+                      { backgroundColor: colors.surface, borderColor: colors.border },
+                    ]}
+                  >
+                    <Text style={[styles.kpiLabel, { color: colors.textMuted }]}>
+                      Savings
+                    </Text>
+                    <AmountText
+                      amount={summary.totalSavings}
+                      type="income"
+                      style={styles.kpiValue}
+                    />
+                  </TouchableOpacity>
+
+                  <View
+                    testID="kpi-remaining"
+                    style={[
+                      styles.kpiCard,
+                      { backgroundColor: colors.surface, borderColor: colors.border },
+                    ]}
+                  >
+                    <Text style={[styles.kpiLabel, { color: colors.textMuted }]}>
+                      Remaining Balance
+                    </Text>
+                    <AmountText
+                      amount={summary.remaining}
+                      type={
+                        summary.remaining > 0
+                          ? 'income'
+                          : summary.remaining < 0
+                          ? 'expense'
+                          : 'neutral'
+                      }
+                      style={styles.kpiValue}
+                    />
+                  </View>
+                </View>
               </View>
             )}
 
@@ -424,6 +462,9 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     fontSize: 11,
     fontWeight: '600',
+  },
+  kpiGrid: {
+    gap: 10,
   },
   kpiRow: {
     flexDirection: 'row',

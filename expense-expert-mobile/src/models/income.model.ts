@@ -1,6 +1,7 @@
 export interface UserProfile {
   monthlySalary: number;
   salaries?: { [month: string]: number };
+  onboardingCompleted?: boolean;
   createdAt?: Date;
   updatedAt: Date;
 }
@@ -12,6 +13,8 @@ export interface IncomeEntry {
   month: string; // "YYYY-MM"
   note: string;
   date: Date;
+  loanGivenId?: string | null;
+  loanPersonId?: string | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -21,6 +24,8 @@ export interface CreateIncomeEntryDto {
   amount: number;
   date: Date;
   note: string;
+  loanGivenId?: string | null;
+  loanPersonId?: string | null;
 }
 
 export interface UpdateIncomeEntryDto {

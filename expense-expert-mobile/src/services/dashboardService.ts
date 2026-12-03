@@ -122,7 +122,9 @@ export function subscribeMonthlyTrend(
         (expenses) => {
           expByMonth.set(
             m,
-            expenses.reduce((sum, e) => sum + e.amount, 0)
+            expenses
+              .filter((e) => !e.isPreviousLoan)
+              .reduce((sum, e) => sum + e.amount, 0)
           );
           loadedMonths.add(`e:${m}`);
           emit();

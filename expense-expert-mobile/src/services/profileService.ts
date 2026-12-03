@@ -28,6 +28,7 @@ export async function getProfile(uid: string): Promise<UserProfile | null> {
   return {
     monthlySalary: data.monthlySalary ?? 0,
     salaries: data.salaries ?? {},
+    onboardingCompleted: data.onboardingCompleted,
     createdAt: data.createdAt?.toDate(),
     updatedAt: data.updatedAt?.toDate() ?? new Date(),
   };
@@ -45,10 +46,23 @@ export function subscribeProfile(
     onData({
       monthlySalary: docData.monthlySalary ?? 0,
       salaries: docData.salaries ?? {},
+      onboardingCompleted: docData.onboardingCompleted,
       createdAt: docData.createdAt,
       updatedAt: docData.updatedAt ?? new Date(),
     });
   });
+}
+
+export async function completeOnboarding(uid: string): Promise<void> {
+  const ref = doc(db, `users/${uid}`);
+  await setDoc(
+    ref,
+    {
+      onboardingCompleted: true,
+      updatedAt: serverTimestamp(),
+    },
+    { merge: true }
+  );
 }
 
 export async function updateSalary(

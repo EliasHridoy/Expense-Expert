@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Image,
+  Platform,
   ScrollView,
   StyleSheet,
   Text,
@@ -24,7 +25,7 @@ WebBrowser.maybeCompleteAuthSession();
 
 export default function LoginScreen() {
   const { colors } = useTheme();
-  const { login, signInWithGoogleToken } = useAuth();
+  const { login, signInWithGoogleToken, signInWithGoogleWeb } = useAuth();
   const { showToast } = useToast();
 
   const [email, setEmail] = useState('');
@@ -78,6 +79,25 @@ export default function LoginScreen() {
   };
 
   const handleGooglePress = async () => {
+    if (Platform.OS === 'web') {
+      setIsLoading(true);
+      try {
+        await signInWithGoogleWeb();
+        successNotification();
+        showToast('Signed in with Google!', 'success');
+      } catch (err: unknown) {
+        const code = (err as { code?: string })?.code;
+        const severity =
+          code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request'
+            ? 'info'
+            : 'error';
+        showToast(getAuthErrorMessage(code), severity);
+      } finally {
+        setIsLoading(false);
+      }
+      return;
+    }
+
     if (!googleConfigured) {
       showToast(
         'Google Sign-In requires EXPO_PUBLIC_GOOGLE_*_CLIENT_ID in .env',
@@ -197,7 +217,7 @@ export default function LoginScreen() {
 
           <TouchableOpacity
             onPress={handleGooglePress}
-            disabled={isLoading || (googleConfigured && !request)}
+            disabled={isLoading || (Platform.OS !== 'web' && googleConfigured && !request)}
             style={[
               styles.socialBtn,
               {

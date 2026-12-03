@@ -191,6 +191,7 @@ export function DraftFormScreen({ draftId }: DraftFormScreenProps) {
                   TARGET AMOUNT
                 </Text>
                 <CalculatorInput
+                  testID="draft-target-amount"
                   value={targetAmount}
                   onChangeValue={setTargetAmount}
                   hero

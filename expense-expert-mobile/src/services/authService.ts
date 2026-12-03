@@ -2,6 +2,7 @@ import {
   createUserWithEmailAndPassword,
   signInWithEmailAndPassword,
   signInWithCredential,
+  signInWithPopup,
   GoogleAuthProvider,
   updateProfile,
   signOut as firebaseSignOut,
@@ -17,7 +18,7 @@ export async function registerWithEmail(
 ): Promise<User> {
   const credential = await createUserWithEmailAndPassword(auth, email.trim(), password);
   await updateProfile(credential.user, { displayName: displayName.trim() });
-  await ensureUserDocument(credential.user);
+  await ensureUserDocument(credential.user, displayName.trim());
   return credential.user;
 }
 
@@ -33,21 +34,42 @@ export async function signInWithGoogleIdToken(idToken: string): Promise<User> {
   return result.user;
 }
 
+export async function signInWithGooglePopup(): Promise<User> {
+  const provider = new GoogleAuthProvider();
+  provider.setCustomParameters({ prompt: 'select_account' });
+  const result = await signInWithPopup(auth, provider);
+  await ensureUserDocument(result.user);
+  return result.user;
+}
+
 export async function signOutUser(): Promise<void> {
   await firebaseSignOut(auth);
 }
 
-export async function ensureUserDocument(user: User): Promise<void> {
+export async function ensureUserDocument(
+  user: User,
+  displayNameOverride?: string
+): Promise<void> {
   const userRef = doc(db, `users/${user.uid}`);
   const userSnap = await getDoc(userRef);
 
   if (!userSnap.exists()) {
     await setDoc(userRef, {
       email: user.email,
-      displayName: user.displayName || user.email?.split('@')[0] || '',
+      displayName: displayNameOverride || user.displayName || user.email?.split('@')[0] || '',
+      onboardingCompleted: false,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
+  } else if (displayNameOverride && !userSnap.data().displayName) {
+    await setDoc(
+      userRef,
+      {
+        displayName: displayNameOverride,
+        updatedAt: serverTimestamp(),
+      },
+      { merge: true }
+    );
   }
 }
 
@@ -67,6 +89,14 @@ export function getAuthErrorMessage(code?: string): string {
       return 'Password must be at least 6 characters.';
     case 'auth/invalid-email':
       return 'Please enter a valid email address.';
+    case 'auth/popup-closed-by-user':
+      return 'Sign-in popup was closed before completing.';
+    case 'auth/popup-blocked':
+      return 'Sign-in popup was blocked by your browser. Please allow popups and try again.';
+    case 'auth/cancelled-popup-request':
+      return 'Sign-in was cancelled.';
+    case 'auth/unauthorized-domain':
+      return 'This domain is not authorized for Google Sign-In in Firebase.';
     default:
       return 'Authentication failed. Please try again.';
   }

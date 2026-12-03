@@ -2,11 +2,13 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   ScrollView,
   StyleSheet,
+  Switch,
   Text,
   TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
+import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import {
   BottomSheetModal,
@@ -57,6 +59,7 @@ export default function LoansScreen() {
   const { colors } = useTheme();
   const { formatCurrency } = useSettings();
   const { showToast } = useToast();
+  const router = useRouter();
 
   const [activeTab, setActiveTab] = useState<LoanTab>('taken');
   const [isLoading, setIsLoading] = useState(true);
@@ -72,6 +75,7 @@ export default function LoansScreen() {
   const [formDate, setFormDate] = useState<Date>(new Date());
   const [formPersonId, setFormPersonId] = useState<string>('');
   const [formNote, setFormNote] = useState('');
+  const [formIsPrevious, setFormIsPrevious] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
 
   // Per-person repayment inputs
@@ -130,8 +134,9 @@ export default function LoansScreen() {
         loans: [],
       };
       row.totalAmount += loan.amount;
-      row.totalRepaid += loan.repaid ?? 0;
-      row.outstanding += loan.amount - (loan.repaid ?? 0);
+      const repaid = loan.status === 'cleared' ? loan.amount : (loan.repaid ?? 0);
+      row.totalRepaid += repaid;
+      row.outstanding += Math.max(0, loan.amount - repaid);
       row.loans.push(loan);
       map.set(loan.personId, row);
     }
@@ -156,8 +161,9 @@ export default function LoansScreen() {
         loans: [],
       };
       row.totalAmount += loan.amount;
-      row.totalRepaid += loan.loanRepaid ?? 0;
-      row.outstanding += loan.amount - (loan.loanRepaid ?? 0);
+      const repaid = loan.loanCleared ? loan.amount : (loan.loanRepaid ?? 0);
+      row.totalRepaid += repaid;
+      row.outstanding += Math.max(0, loan.amount - repaid);
       row.loans.push(loan);
       map.set(loan.loanPersonId, row);
     }
@@ -202,6 +208,7 @@ export default function LoansScreen() {
     setFormDate(new Date());
     setFormPersonId('');
     setFormNote('');
+    setFormIsPrevious(false);
     setAddModalOpen(true);
   };
 
@@ -226,16 +233,20 @@ export default function LoansScreen() {
           amount: formAmount,
           note: formNote.trim(),
           date: formDate,
+          isPreviousLoan: formIsPrevious,
         });
       } else {
         const personName = personMap.get(formPersonId)?.name ?? formPersonId;
         await addExpense(user.uid, {
-          title: `Loan Given to ${personName}`,
+          title: formIsPrevious
+            ? `Previous Loan to ${personName}`
+            : `Loan Given to ${personName}`,
           description: formNote.trim(),
           amount: formAmount,
           category: 'other',
           date: formDate,
           isLoan: true,
+          isPreviousLoan: formIsPrevious,
           loanPersonId: formPersonId,
         });
       }
@@ -266,7 +277,13 @@ export default function LoansScreen() {
         amt
       );
       for (const { loan, paymentAmount } of allocations) {
-        await recordLoanTakenRepayment(user.uid, loan, paymentAmount, date);
+        await recordLoanTakenRepayment(
+          user.uid,
+          loan,
+          paymentAmount,
+          date,
+          row.person.name
+        );
       }
       successNotification();
       setRepayAmounts((prev) => ({ ...prev, [`taken:${row.person.id}`]: null }));
@@ -278,7 +295,9 @@ export default function LoansScreen() {
 
   const handleGivenRepay = async (row: LoanPersonRow<Expense>) => {
     if (!user) return;
-    const amt = repayAmounts[`given:${row.person.id}`];
+    const key = `given:${row.person.id}`;
+    const amt = repayAmounts[key];
+    const date = repayDates[key] || new Date();
     if (!amt || amt <= 0) return;
     if (amt > row.outstanding) {
       showToast(`Max is ${formatCurrency(row.outstanding)}`, 'error');
@@ -292,10 +311,16 @@ export default function LoansScreen() {
         amt
       );
       for (const { loan, paymentAmount } of allocations) {
-        await recordLoanGivenRepayment(user.uid, loan, paymentAmount);
+        await recordLoanGivenRepayment(
+          user.uid,
+          loan,
+          paymentAmount,
+          date,
+          row.person.name
+        );
       }
       successNotification();
-      setRepayAmounts((prev) => ({ ...prev, [`given:${row.person.id}`]: null }));
+      setRepayAmounts((prev) => ({ ...prev, [key]: null }));
       showToast('Payment recorded', 'success');
     } catch {
       showToast('Failed to record payment', 'error');
@@ -305,8 +330,20 @@ export default function LoansScreen() {
   const confirmClearGiven = async () => {
     if (!user || !clearTarget) return;
     try {
+      const now = new Date();
       for (const loan of clearTarget.loans.filter((l) => !l.loanCleared)) {
-        await clearLoanGiven(user.uid, loan.id);
+        const outstanding = Math.max(0, loan.amount - (loan.loanRepaid ?? 0));
+        if (outstanding > 0) {
+          await recordLoanGivenRepayment(
+            user.uid,
+            loan,
+            outstanding,
+            now,
+            clearTarget.person.name
+          );
+        } else {
+          await clearLoanGiven(user.uid, loan.id);
+        }
       }
       successNotification();
       showToast('Loans cleared', 'success');
@@ -324,20 +361,35 @@ export default function LoansScreen() {
       <ScrollView contentContainerStyle={styles.scrollContent}>
         <View style={styles.headerRow}>
           <Text style={[styles.title, { color: colors.text }]}>Loans</Text>
-          <TouchableOpacity
-            onPress={openAddModal}
-            style={[
-              styles.addBtn,
-              {
-                backgroundColor:
-                  activeTab === 'taken' ? colors.danger : colors.primary,
-              },
-            ]}
-          >
-            <Text style={styles.addBtnText}>
-              {activeTab === 'taken' ? '+ Borrowed' : '+ Lent'}
-            </Text>
-          </TouchableOpacity>
+          <View style={styles.headerActions}>
+            <TouchableOpacity
+              testID="loans-previous-btn"
+              onPress={() => router.push('/previous-loans')}
+              style={[
+                styles.prevBtn,
+                { backgroundColor: colors.surface, borderColor: colors.border },
+              ]}
+            >
+              <Text style={[styles.prevBtnText, { color: colors.textSecondary }]}>
+                Previous
+              </Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              testID="loans-add-btn"
+              onPress={openAddModal}
+              style={[
+                styles.addBtn,
+                {
+                  backgroundColor:
+                    activeTab === 'taken' ? colors.danger : colors.primary,
+                },
+              ]}
+            >
+              <Text style={styles.addBtnText}>
+                {activeTab === 'taken' ? '+ Borrowed' : '+ Lent'}
+              </Text>
+            </TouchableOpacity>
+          </View>
         </View>
 
         <SegmentedControl
@@ -556,6 +608,23 @@ export default function LoansScreen() {
                                     Repaid: {formatCurrency(loan.repaid)}
                                   </Text>
                                 )}
+                                {loan.isPreviousLoan && (
+                                  <View
+                                    style={[
+                                      styles.clearedPill,
+                                      { backgroundColor: colors.violetLight },
+                                    ]}
+                                  >
+                                    <Text
+                                      style={[
+                                        styles.clearedText,
+                                        { color: colors.violet },
+                                      ]}
+                                    >
+                                      PREVIOUS
+                                    </Text>
+                                  </View>
+                                )}
                                 {loan.status === 'cleared' && (
                                   <View
                                     style={[
@@ -591,6 +660,7 @@ export default function LoansScreen() {
               givenRows.map((row) => {
                 const key = `given:${row.person.id}`;
                 const expanded = expandedIds.has(key);
+                const repayDate = repayDates[key] || new Date();
                 return (
                   <View
                     key={row.person.id}
@@ -667,6 +737,13 @@ export default function LoansScreen() {
                               { borderBottomColor: colors.border },
                             ]}
                           >
+                            <DateField
+                              label="Received Date"
+                              value={repayDate}
+                              onChange={(d) =>
+                                setRepayDates((prev) => ({ ...prev, [key]: d }))
+                              }
+                            />
                             <View style={styles.repayRow}>
                               <CalculatorInput
                                 value={repayAmounts[key] ?? null}
@@ -739,6 +816,23 @@ export default function LoansScreen() {
                                   Received: {formatCurrency(loan.loanRepaid)}
                                 </Text>
                               )}
+                              {loan.isPreviousLoan && (
+                                <View
+                                  style={[
+                                    styles.clearedPill,
+                                    { backgroundColor: colors.violetLight },
+                                  ]}
+                                >
+                                  <Text
+                                    style={[
+                                      styles.clearedText,
+                                      { color: colors.violet },
+                                    ]}
+                                  >
+                                    PREVIOUS
+                                  </Text>
+                                </View>
+                              )}
                               {loan.loanCleared && (
                                 <View
                                   style={[
@@ -798,6 +892,7 @@ export default function LoansScreen() {
               Amount
             </Text>
             <CalculatorInput
+              testID="loan-amount-input"
               value={formAmount}
               onChangeValue={setFormAmount}
               hero
@@ -855,6 +950,31 @@ export default function LoansScreen() {
               ]}
             />
 
+            <View
+              style={[
+                styles.prevToggleRow,
+                {
+                  backgroundColor: colors.surfaceSecondary,
+                  borderColor: colors.border,
+                },
+              ]}
+            >
+              <View style={{ flex: 1, paddingRight: 10 }}>
+                <Text style={[styles.prevToggleTitle, { color: colors.text }]}>
+                  Previous / Existing Loan
+                </Text>
+                <Text style={[styles.prevToggleSub, { color: colors.textMuted }]}>
+                  Won't affect current balance now; only repayments will
+                </Text>
+              </View>
+              <Switch
+                testID="loan-previous-switch"
+                value={formIsPrevious}
+                onValueChange={setFormIsPrevious}
+                trackColor={{ false: colors.border, true: colors.primary }}
+              />
+            </View>
+
             <View style={styles.modalActionsRow}>
               <TouchableOpacity
                 onPress={() => setModalStep(1)}
@@ -866,6 +986,7 @@ export default function LoansScreen() {
                 <Text style={[styles.backStepText, { color: colors.text }]}>Back</Text>
               </TouchableOpacity>
               <TouchableOpacity
+                testID="loan-save-btn"
                 onPress={handleSaveLoan}
                 disabled={!formPersonId || isSaving}
                 style={[
@@ -890,7 +1011,7 @@ export default function LoansScreen() {
       <ConfirmModal
         visible={clearTarget !== null}
         title="Clear All Loans"
-        message={`Mark all outstanding loans for ${clearTarget?.person.name ?? ''} as fully repaid?`}
+        message={`Mark all outstanding loans for ${clearTarget?.person.name ?? ''} as fully repaid and add ${formatCurrency(clearTarget?.outstanding ?? 0)} to your current balance?`}
         confirmLabel="Clear All"
         destructive
         onConfirm={confirmClearGiven}
@@ -919,6 +1040,38 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 9,
     borderRadius: 12,
+  },
+  headerActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  prevBtn: {
+    borderWidth: 1,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 12,
+  },
+  prevBtnText: {
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  prevToggleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    borderWidth: 1,
+    borderRadius: 12,
+    padding: 12,
+    marginTop: 14,
+  },
+  prevToggleTitle: {
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  prevToggleSub: {
+    fontSize: 11,
+    marginTop: 2,
   },
   addBtnText: {
     color: '#FFFFFF',

@@ -181,11 +181,11 @@ export default function ExpensesScreen() {
         <View style={styles.summaryRow}>
           <MonthPicker currentMonth={currentMonth} onMonthChange={setCurrentMonth} />
           <View style={styles.totalsCol}>
-            <View style={styles.totalLine}>
+            <View testID="expenses-spent" style={styles.totalLine}>
               <Text style={[styles.totalLabel, { color: colors.textMuted }]}>Spent </Text>
               <AmountText amount={totalAmount} type="expense" style={styles.totalNum} />
             </View>
-            <View style={styles.totalLine}>
+            <View testID="expenses-left" style={styles.totalLine}>
               <Text style={[styles.totalLabel, { color: colors.textMuted }]}>Left </Text>
               <AmountText
                 amount={remainingAmount < 0 ? -remainingAmount : remainingAmount}

@@ -8,6 +8,7 @@ import {
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { useRouter } from 'expo-router';
 import {
   AmountText,
   BottomSheetModal,
@@ -23,7 +24,11 @@ import { useAuth } from '../../context/AuthContext';
 import { CURRENCY_OPTIONS, useSettings } from '../../context/SettingsContext';
 import { useToast } from '../../context/ToastContext';
 import { ThemeMode, useTheme } from '../../theme/ThemeContext';
+import { Expense } from '../../models/expense.model';
 import { IncomeDraft, IncomeEntry, UserProfile } from '../../models/income.model';
+import { LoanTaken } from '../../models/loan.model';
+import { subscribeAllLoansGiven } from '../../services/expenseService';
+import { subscribeAllLoansTaken } from '../../services/loanService';
 import {
   addIncomeDraft,
   addIncomeEntry,
@@ -43,11 +48,14 @@ export default function ProfileScreen() {
   const { colors, mode, setMode } = useTheme();
   const { currencySymbol, setCurrencySymbol, formatCurrency } = useSettings();
   const { showToast } = useToast();
+  const router = useRouter();
 
   const [currentMonth, setCurrentMonth] = useState(getCurrentMonth());
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [incomeEntries, setIncomeEntries] = useState<IncomeEntry[]>([]);
   const [incomeDrafts, setIncomeDrafts] = useState<IncomeDraft[]>([]);
+  const [prevTakenLoans, setPrevTakenLoans] = useState<LoanTaken[]>([]);
+  const [prevGivenLoans, setPrevGivenLoans] = useState<Expense[]>([]);
 
   // Modals
   const [addDraftOpen, setAddDraftOpen] = useState(false);
@@ -70,11 +78,28 @@ export default function ProfileScreen() {
     if (!user) return;
     const u1 = subscribeProfile(user.uid, setProfile);
     const u2 = subscribeIncomeDrafts(user.uid, setIncomeDrafts);
+    const u3 = subscribeAllLoansTaken(user.uid, (list) =>
+      setPrevTakenLoans(list.filter((l) => l.isPreviousLoan === true))
+    );
+    const u4 = subscribeAllLoansGiven(user.uid, (list) =>
+      setPrevGivenLoans(list.filter((l) => l.isPreviousLoan === true))
+    );
     return () => {
       u1();
       u2();
+      u3();
+      u4();
     };
   }, [user]);
+
+  const prevTakenTotal = useMemo(
+    () => prevTakenLoans.reduce((s, l) => s + l.amount, 0),
+    [prevTakenLoans]
+  );
+  const prevGivenTotal = useMemo(
+    () => prevGivenLoans.reduce((s, l) => s + l.amount, 0),
+    [prevGivenLoans]
+  );
 
   useEffect(() => {
     if (!user) return;
@@ -208,6 +233,43 @@ export default function ProfileScreen() {
             <Text style={[styles.userEmail, { color: colors.textMuted }]}>
               {user?.email}
             </Text>
+          </View>
+        </View>
+
+        {/* Previous Loans */}
+        <View
+          style={[
+            styles.card,
+            { backgroundColor: colors.surface, borderColor: colors.border },
+          ]}
+        >
+          <View style={[styles.sectionHeader, { marginBottom: 0 }]}>
+            <View style={{ flex: 1, paddingRight: 10 }}>
+              <Text style={[styles.sectionTitle, { color: colors.text }]}>
+                Previous Loans
+              </Text>
+              <Text style={[styles.sectionSub, { color: colors.textMuted }]}>
+                Pre-existing loans tracked without changing current balance
+              </Text>
+              {(prevTakenLoans.length > 0 || prevGivenLoans.length > 0) && (
+                <Text
+                  style={[
+                    styles.sectionSub,
+                    { color: colors.textSecondary, marginTop: 6, fontWeight: '600' },
+                  ]}
+                >
+                  Taken: {formatCurrency(prevTakenTotal)} ({prevTakenLoans.length}) • Given:{' '}
+                  {formatCurrency(prevGivenTotal)} ({prevGivenLoans.length})
+                </Text>
+              )}
+            </View>
+            <TouchableOpacity
+              testID="profile-previous-loans-manage"
+              onPress={() => router.push('/previous-loans')}
+              style={[styles.smallBtn, { backgroundColor: colors.primary }]}
+            >
+              <Text style={styles.smallBtnText}>Manage</Text>
+            </TouchableOpacity>
           </View>
         </View>
 
@@ -502,6 +564,7 @@ export default function ProfileScreen() {
           Amount
         </Text>
         <CalculatorInput
+          testID="draft-amount-input"
           value={draftAmount}
           onChangeValue={setDraftAmount}
           showOperatorBar={false}
@@ -564,6 +627,7 @@ export default function ProfileScreen() {
           Amount
         </Text>
         <CalculatorInput
+          testID="income-entry-amount-input"
           value={entryAmount}
           onChangeValue={setEntryAmount}
           showOperatorBar={false}

@@ -220,6 +220,7 @@ export function ExpenseFormScreen({ expenseId }: ExpenseFormScreenProps) {
                   AMOUNT
                 </Text>
                 <CalculatorInput
+                  testID="expense-amount-input"
                   value={amount}
                   onChangeValue={setAmount}
                   hero
@@ -349,6 +350,7 @@ export function ExpenseFormScreen({ expenseId }: ExpenseFormScreenProps) {
                     Is this a loan given to someone?
                   </Text>
                   <Switch
+                    testID="expense-loan-switch"
                     value={isLoan}
                     onValueChange={setIsLoan}
                     trackColor={{ false: colors.border, true: colors.primary }}

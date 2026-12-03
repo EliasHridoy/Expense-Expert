@@ -9,6 +9,7 @@ export interface LoanTaken {
   date: Date;
   repaid: number; // Total amount repaid so far
   status: LoanStatus; // 'active' | 'partially_repaid' | 'cleared'
+  isPreviousLoan?: boolean;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -18,4 +19,5 @@ export interface CreateLoanTakenDto {
   amount: number;
   note: string;
   date: Date;
+  isPreviousLoan?: boolean;
 }

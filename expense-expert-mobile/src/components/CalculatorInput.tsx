@@ -23,6 +23,7 @@ interface CalculatorInputProps {
   style?: StyleProp<ViewStyle>;
   inputStyle?: StyleProp<TextStyle>;
   autoFocus?: boolean;
+  testID?: string;
 }
 
 const OPERATORS = ['+', '-', '*', '/', '(', ')'];
@@ -36,6 +37,7 @@ export function CalculatorInput({
   style,
   inputStyle,
   autoFocus = false,
+  testID,
 }: CalculatorInputProps) {
   const { colors } = useTheme();
   const { currencySymbol } = useSettings();
@@ -119,6 +121,7 @@ export function CalculatorInput({
         ) : null}
 
         <TextInput
+          testID={testID}
           value={text}
           onChangeText={handleChangeText}
           onFocus={() => setFocused(true)}
