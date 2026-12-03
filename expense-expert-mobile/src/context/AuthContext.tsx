@@ -6,6 +6,7 @@ import {
   loginWithEmail,
   registerWithEmail,
   signInWithGoogleIdToken,
+  signInWithGooglePopup,
   signOutUser,
 } from '../services/authService';
 
@@ -16,6 +17,7 @@ interface AuthContextValue {
   login: (email: string, password: string) => Promise<void>;
   register: (email: string, password: string, displayName: string) => Promise<void>;
   signInWithGoogleToken: (idToken: string) => Promise<void>;
+  signInWithGoogleWeb: () => Promise<void>;
   signOut: () => Promise<void>;
 }
 
@@ -27,8 +29,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
-      setUser(firebaseUser);
-      setIsLoading(false);
       if (firebaseUser) {
         try {
           await ensureUserDocument(firebaseUser);
@@ -36,6 +36,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           // ignore network errors during background sync
         }
       }
+      setUser(firebaseUser);
+      setIsLoading(false);
     });
     return unsubscribe;
   }, []);
@@ -52,6 +54,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     await signInWithGoogleIdToken(idToken);
   };
 
+  const signInWithGoogleWeb = async () => {
+    await signInWithGooglePopup();
+  };
+
   const signOut = async () => {
     await signOutUser();
   };
@@ -64,6 +70,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       login,
       register,
       signInWithGoogleToken,
+      signInWithGoogleWeb,
       signOut,
     }),
     [user, isLoading]

@@ -83,6 +83,9 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   sheet: {
+    width: '100%',
+    maxWidth: 520,
+    alignSelf: 'center',
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
     paddingHorizontal: 20,

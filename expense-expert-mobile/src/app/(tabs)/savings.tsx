@@ -409,6 +409,7 @@ export default function SavingsScreen() {
                           <View style={{ flex: 1 }} />
 
                           <TouchableOpacity
+                            accessibilityLabel={`Edit ${goal.purpose}`}
                             onPress={() =>
                               router.push({
                                 pathname: '/savings/goal-form',
@@ -424,6 +425,7 @@ export default function SavingsScreen() {
                             />
                           </TouchableOpacity>
                           <TouchableOpacity
+                            accessibilityLabel={`Delete ${goal.purpose}`}
                             onPress={() => setGoalToDelete(goal)}
                             style={styles.iconAction}
                           >
@@ -451,6 +453,7 @@ export default function SavingsScreen() {
         title={`Save to "${saveGoalTarget?.purpose ?? ''}"`}
       >
         <CalculatorInput
+          testID="quick-save-amount"
           value={saveAmount}
           onChangeValue={setSaveAmount}
           hero
@@ -477,6 +480,7 @@ export default function SavingsScreen() {
             Also record as expense
           </Text>
           <Switch
+            testID="quick-save-expense-switch"
             value={markAsExpense}
             onValueChange={setMarkAsExpense}
             trackColor={{ false: colors.border, true: colors.primary }}
@@ -508,6 +512,7 @@ export default function SavingsScreen() {
           Available: {formatCurrency(withdrawTarget?.savedAmount ?? 0)}
         </Text>
         <CalculatorInput
+          testID="withdraw-amount"
           value={withdrawAmount}
           onChangeValue={setWithdrawAmount}
           hero

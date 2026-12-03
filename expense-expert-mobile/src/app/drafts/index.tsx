@@ -174,6 +174,7 @@ export default function DraftsListScreen() {
 
                   <View style={styles.iconActions}>
                     <TouchableOpacity
+                      accessibilityLabel={`Edit ${draft.title}`}
                       onPress={() => router.push(`/drafts/${draft.id}/edit`)}
                       style={styles.iconBtn}
                     >
@@ -184,6 +185,7 @@ export default function DraftsListScreen() {
                       />
                     </TouchableOpacity>
                     <TouchableOpacity
+                      accessibilityLabel={`Delete ${draft.title}`}
                       onPress={() => setDeleteTarget(draft)}
                       style={styles.iconBtn}
                     >

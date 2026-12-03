@@ -35,6 +35,7 @@ export async function addLoanTaken(
     month,
     repaid: 0,
     status: 'active' as LoanStatus,
+    isPreviousLoan: dto.isPreviousLoan ?? false,
   });
 }
 
@@ -42,7 +43,8 @@ export async function recordLoanTakenRepayment(
   uid: string,
   loan: LoanTaken,
   repaymentAmount: number,
-  repaymentDate: Date
+  repaymentDate: Date,
+  personName?: string
 ): Promise<void> {
   const newRepaid = (loan.repaid ?? 0) + repaymentAmount;
   const isFullyRepaid = newRepaid >= loan.amount;
@@ -54,12 +56,13 @@ export async function recordLoanTakenRepayment(
   });
 
   await addExpense(uid, {
-    title: 'Loan Repayment',
+    title: personName ? `Loan Repayment (${personName})` : 'Loan Repayment',
     description: 'Repayment for loan taken',
     amount: repaymentAmount,
     category: ExpenseCategory.LoanRepayment,
     date: repaymentDate,
     isLoan: false,
+    isPreviousLoan: false,
     loanPersonId: loan.personId,
     loanTakenId: loan.id,
   });
