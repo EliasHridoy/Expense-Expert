@@ -2,7 +2,6 @@ import React, { useEffect, useState } from 'react';
 import {
   ScrollView,
   StyleSheet,
-  Switch,
   Text,
   TextInput,
   TouchableOpacity,
@@ -15,7 +14,6 @@ import {
   CategoryCardPicker,
   DateField,
   LoadingView,
-  PersonPicker,
   ScreenContainer,
   SubcategoryPicker,
 } from '../index';
@@ -25,13 +23,11 @@ import { useSettings } from '../../context/SettingsContext';
 import { useToast } from '../../context/ToastContext';
 import { useTheme } from '../../theme/ThemeContext';
 import { ExpenseCategory } from '../../models/expense.model';
-import { Person } from '../../models/person.model';
 import {
   addExpense,
   subscribeExpenseById,
   updateExpense,
 } from '../../services/expenseService';
-import { addPerson, subscribePersons } from '../../services/personService';
 import { toDate } from '../../utils/dateUtils';
 import { selectionTap, successNotification } from '../../utils/haptics';
 
@@ -45,7 +41,7 @@ export function ExpenseFormScreen({ expenseId }: ExpenseFormScreenProps) {
   const { user } = useAuth();
   const { colors } = useTheme();
   const { formatCurrency } = useSettings();
-  const { registerSubcategory } = useCategories();
+  const { registerSubcategory, getCategoryMeta } = useCategories();
   const { showToast } = useToast();
   const router = useRouter();
 
@@ -54,7 +50,6 @@ export function ExpenseFormScreen({ expenseId }: ExpenseFormScreenProps) {
   const [isLoading, setIsLoading] = useState(isEditMode);
   const [isSaving, setIsSaving] = useState(false);
 
-  const [persons, setPersons] = useState<Person[]>([]);
   const [amount, setAmount] = useState<number | null>(null);
   const [category, setCategory] = useState<string>(ExpenseCategory.Other);
   const [subcategory, setSubcategory] = useState('');
@@ -63,11 +58,6 @@ export function ExpenseFormScreen({ expenseId }: ExpenseFormScreenProps) {
   const [description, setDescription] = useState('');
   const [isLoan, setIsLoan] = useState(false);
   const [loanPersonId, setLoanPersonId] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (!user) return;
-    return subscribePersons(user.uid, setPersons);
-  }, [user]);
 
   useEffect(() => {
     if (!user || !expenseId) return;
@@ -87,19 +77,20 @@ export function ExpenseFormScreen({ expenseId }: ExpenseFormScreenProps) {
   }, [user, expenseId]);
 
   const canProceed = () => {
-    if (step === 1) return amount !== null && amount > 0 && Boolean(category);
-    if (step === 2) return Boolean(title.trim());
+    if (step === 1) return Boolean(title.trim()) && amount !== null && amount > 0;
+    if (step === 2) return Boolean(category);
     return true;
   };
 
-  const handleAddPerson = async (name: string) => {
-    if (!user) return;
-    try {
-      const id = await addPerson(user.uid, name);
-      setLoanPersonId(id);
-      showToast(`Added "${name}"`, 'success');
-    } catch {
-      showToast('Failed to add person', 'error');
+  const handleBackStep = () => {
+    setStep((s) => (s === 3 ? 2 : 1));
+  };
+
+  const handleClose = () => {
+    if (router.canGoBack()) {
+      router.back();
+    } else {
+      router.replace('/(tabs)/expenses');
     }
   };
 
@@ -129,7 +120,7 @@ export function ExpenseFormScreen({ expenseId }: ExpenseFormScreenProps) {
         showToast('Expense added', 'success');
       }
       successNotification();
-      router.back();
+      handleClose();
     } catch {
       showToast('Failed to save expense', 'error');
     } finally {
@@ -143,7 +134,8 @@ export function ExpenseFormScreen({ expenseId }: ExpenseFormScreenProps) {
         <View style={styles.headerLeft}>
           {step > 1 && (
             <TouchableOpacity
-              onPress={() => setStep((s) => (s === 3 ? 2 : 1))}
+              onPress={handleBackStep}
+              accessibilityLabel="Previous step"
               style={[styles.circleBtn, { backgroundColor: colors.surfaceSecondary }]}
             >
               <Ionicons name="chevron-back" size={20} color={colors.text} />
@@ -153,7 +145,7 @@ export function ExpenseFormScreen({ expenseId }: ExpenseFormScreenProps) {
             {isEditMode ? 'Edit Expense' : 'Add Expense'}
           </Text>
         </View>
-        <TouchableOpacity onPress={() => router.back()} hitSlop={10}>
+        <TouchableOpacity onPress={handleClose} hitSlop={10}>
           <Ionicons name="close" size={24} color={colors.textMuted} />
         </TouchableOpacity>
       </View>
@@ -183,7 +175,7 @@ export function ExpenseFormScreen({ expenseId }: ExpenseFormScreenProps) {
           {step === 1 && (
             <View style={styles.stepContent}>
               <Text style={[styles.stepHeading, { color: colors.text }]}>
-                How much did you spend?
+                What did you spend on?
               </Text>
 
               {!isEditMode && (
@@ -216,49 +208,8 @@ export function ExpenseFormScreen({ expenseId }: ExpenseFormScreenProps) {
                   { backgroundColor: colors.surface, borderColor: colors.border },
                 ]}
               >
-                <Text style={[styles.label, { color: colors.textMuted, textAlign: 'center' }]}>
-                  AMOUNT
-                </Text>
-                <CalculatorInput
-                  testID="expense-amount-input"
-                  value={amount}
-                  onChangeValue={setAmount}
-                  hero
-                  autoFocus={!isEditMode}
-                />
-              </View>
-
-              <View>
                 <Text style={[styles.sectionLabel, { color: colors.textSecondary }]}>
-                  Category
-                </Text>
-                <CategoryCardPicker
-                  selectedValue={category}
-                  onSelect={setCategory}
-                />
-              </View>
-
-              <SubcategoryPicker
-                value={subcategory}
-                onChangeValue={setSubcategory}
-              />
-            </View>
-          )}
-
-          {step === 2 && (
-            <View style={styles.stepContent}>
-              <Text style={[styles.stepHeading, { color: colors.text }]}>
-                What was it for?
-              </Text>
-
-              <View
-                style={[
-                  styles.card,
-                  { backgroundColor: colors.surface, borderColor: colors.border },
-                ]}
-              >
-                <Text style={[styles.sectionLabel, { color: colors.textSecondary }]}>
-                  Title
+                  Name
                 </Text>
                 <TextInput
                   value={title}
@@ -301,10 +252,42 @@ export function ExpenseFormScreen({ expenseId }: ExpenseFormScreenProps) {
                   ))}
                 </ScrollView>
 
-                <View style={{ marginTop: 16 }}>
-                  <DateField value={date} onChange={setDate} />
+                <View style={{ marginTop: 18 }}>
+                  <Text style={[styles.sectionLabel, { color: colors.textSecondary }]}>
+                    Amount
+                  </Text>
+                  <CalculatorInput
+                    testID="expense-amount-input"
+                    value={amount}
+                    onChangeValue={setAmount}
+                    hero
+                    autoFocus={!isEditMode}
+                  />
                 </View>
               </View>
+            </View>
+          )}
+
+          {step === 2 && (
+            <View style={styles.stepContent}>
+              <Text style={[styles.stepHeading, { color: colors.text }]}>
+                Pick a category
+              </Text>
+
+              <View>
+                <Text style={[styles.sectionLabel, { color: colors.textSecondary }]}>
+                  Category
+                </Text>
+                <CategoryCardPicker
+                  selectedValue={category}
+                  onSelect={setCategory}
+                />
+              </View>
+
+              <SubcategoryPicker
+                value={subcategory}
+                onChangeValue={setSubcategory}
+              />
             </View>
           )}
 
@@ -340,33 +323,9 @@ export function ExpenseFormScreen({ expenseId }: ExpenseFormScreenProps) {
                   ]}
                 />
 
-                <View
-                  style={[
-                    styles.loanToggleBox,
-                    { backgroundColor: colors.primaryLight },
-                  ]}
-                >
-                  <Text style={[styles.loanToggleText, { color: colors.primaryText }]}>
-                    Is this a loan given to someone?
-                  </Text>
-                  <Switch
-                    testID="expense-loan-switch"
-                    value={isLoan}
-                    onValueChange={setIsLoan}
-                    trackColor={{ false: colors.border, true: colors.primary }}
-                  />
+                <View style={{ marginTop: 16 }}>
+                  <DateField value={date} onChange={setDate} />
                 </View>
-
-                {isLoan && (
-                  <View style={{ marginTop: 14 }}>
-                    <PersonPicker
-                      persons={persons}
-                      selectedId={loanPersonId}
-                      onSelect={setLoanPersonId}
-                      onAddPerson={handleAddPerson}
-                    />
-                  </View>
-                )}
 
                 <View
                   style={[
@@ -388,11 +347,34 @@ export function ExpenseFormScreen({ expenseId }: ExpenseFormScreenProps) {
                       {formatCurrency(amount ?? 0)}
                     </Text>
                   </View>
-                  <Text style={[styles.summaryMeta, { color: colors.textMuted }]}>
-                    {category}
-                    {subcategory ? ` • ${subcategory}` : ''} •{' '}
-                    {date.toLocaleDateString()}
-                  </Text>
+                  <View style={styles.summaryDetails}>
+                    <View style={styles.summaryDetailRow}>
+                      <Text style={[styles.summaryDetailLabel, { color: colors.textMuted }]}>
+                        Category
+                      </Text>
+                      <Text style={[styles.summaryDetailValue, { color: colors.text }]}>
+                        {getCategoryMeta(category).icon} {getCategoryMeta(category).label}
+                      </Text>
+                    </View>
+                    {Boolean(subcategory.trim()) && (
+                      <View style={styles.summaryDetailRow}>
+                        <Text style={[styles.summaryDetailLabel, { color: colors.textMuted }]}>
+                          Subcategory
+                        </Text>
+                        <Text style={[styles.summaryDetailValue, { color: colors.text }]}>
+                          {subcategory.trim()}
+                        </Text>
+                      </View>
+                    )}
+                    <View style={styles.summaryDetailRow}>
+                      <Text style={[styles.summaryDetailLabel, { color: colors.textMuted }]}>
+                        Date
+                      </Text>
+                      <Text style={[styles.summaryDetailValue, { color: colors.text }]}>
+                        {date.toLocaleDateString()}
+                      </Text>
+                    </View>
+                  </View>
                 </View>
               </View>
             </View>
@@ -407,41 +389,57 @@ export function ExpenseFormScreen({ expenseId }: ExpenseFormScreenProps) {
             { backgroundColor: colors.background, borderTopColor: colors.border },
           ]}
         >
-          {step < 3 ? (
-            <TouchableOpacity
-              onPress={() => setStep((s) => (s === 1 ? 2 : 3))}
-              disabled={!canProceed()}
-              style={[
-                styles.ctaBtn,
-                {
-                  backgroundColor: colors.primary,
-                  opacity: canProceed() ? 1 : 0.5,
-                },
-              ]}
-            >
-              <Text style={styles.ctaText}>Continue</Text>
-            </TouchableOpacity>
-          ) : (
-            <TouchableOpacity
-              onPress={handleSubmit}
-              disabled={isSaving}
-              style={[
-                styles.ctaBtn,
-                {
-                  backgroundColor: colors.success,
-                  opacity: isSaving ? 0.6 : 1,
-                },
-              ]}
-            >
-              <Text style={styles.ctaText}>
-                {isSaving
-                  ? 'Saving...'
-                  : isEditMode
-                  ? 'Update Expense'
-                  : 'Save Expense'}
-              </Text>
-            </TouchableOpacity>
-          )}
+          <View style={styles.footerRow}>
+            {step > 1 && (
+              <TouchableOpacity
+                onPress={handleBackStep}
+                style={[
+                  styles.backBtn,
+                  {
+                    backgroundColor: colors.surfaceSecondary,
+                    borderColor: colors.border,
+                  },
+                ]}
+              >
+                <Text style={[styles.backBtnText, { color: colors.text }]}>Back</Text>
+              </TouchableOpacity>
+            )}
+            {step < 3 ? (
+              <TouchableOpacity
+                onPress={() => setStep((s) => (s === 1 ? 2 : 3))}
+                disabled={!canProceed()}
+                style={[
+                  styles.ctaBtn,
+                  {
+                    backgroundColor: colors.primary,
+                    opacity: canProceed() ? 1 : 0.5,
+                  },
+                ]}
+              >
+                <Text style={styles.ctaText}>Continue</Text>
+              </TouchableOpacity>
+            ) : (
+              <TouchableOpacity
+                onPress={handleSubmit}
+                disabled={isSaving}
+                style={[
+                  styles.ctaBtn,
+                  {
+                    backgroundColor: colors.success,
+                    opacity: isSaving ? 0.6 : 1,
+                  },
+                ]}
+              >
+                <Text style={styles.ctaText}>
+                  {isSaving
+                    ? 'Saving...'
+                    : isEditMode
+                    ? 'Update Expense'
+                    : 'Save Expense'}
+                </Text>
+              </TouchableOpacity>
+            )}
+          </View>
         </View>
       )}
     </ScreenContainer>
@@ -555,25 +553,12 @@ const styles = StyleSheet.create({
     minHeight: 80,
     textAlignVertical: 'top',
   },
-  loanToggleBox: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    borderRadius: 14,
-    padding: 14,
-    marginTop: 14,
-  },
-  loanToggleText: {
-    fontSize: 13,
-    fontWeight: '700',
-    flex: 1,
-  },
   summaryBox: {
     borderRadius: 14,
     borderWidth: 1,
     padding: 14,
     marginTop: 16,
-    gap: 4,
+    gap: 8,
   },
   summaryLabel: {
     fontSize: 11,
@@ -593,15 +578,45 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: '800',
   },
-  summaryMeta: {
+  summaryDetails: {
+    marginTop: 6,
+    gap: 6,
+  },
+  summaryDetailRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  summaryDetailLabel: {
     fontSize: 12,
-    textTransform: 'capitalize',
+    fontWeight: '600',
+  },
+  summaryDetailValue: {
+    fontSize: 13,
+    fontWeight: '600',
   },
   footer: {
     padding: 16,
     borderTopWidth: 1,
   },
+  footerRow: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  backBtn: {
+    borderRadius: 16,
+    borderWidth: 1,
+    paddingVertical: 15,
+    paddingHorizontal: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  backBtnText: {
+    fontSize: 16,
+    fontWeight: '700',
+  },
   ctaBtn: {
+    flex: 1,
     borderRadius: 16,
     paddingVertical: 15,
     alignItems: 'center',

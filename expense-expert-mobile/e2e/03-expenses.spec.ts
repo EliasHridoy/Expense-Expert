@@ -19,19 +19,18 @@ test('expense CRUD with math expression, custom category, search, sort, group, a
   // 1. Add Expense via Dashboard FAB with math expression 120+80
   await goToTab(page, 'Dashboard');
   await page.getByLabel('Add expense').click();
-  await expect(page.getByText('How much did you spend?')).toBeVisible();
+  await expect(page.getByText('What did you spend on?')).toBeVisible();
 
+  await page.getByPlaceholder('e.g., Grocery shopping').fill('Weekly Market');
   const amountInput = page.getByTestId('expense-amount-input');
   await amountInput.fill('120+80');
   await expect(page.getByText('= 200')).toBeVisible();
   await amountInput.blur();
-
-  await page.getByText('Food', { exact: true }).locator('visible=true').first().click();
-  await page.getByPlaceholder('e.g. Groceries, Fuel, Coffee...').fill('Groceries');
   await page.getByText('Continue').click();
 
-  await expect(page.getByText('What was it for?')).toBeVisible();
-  await page.getByPlaceholder('e.g., Grocery shopping').fill('Weekly Market');
+  await expect(page.getByText('Pick a category')).toBeVisible();
+  await page.getByText('Food', { exact: true }).locator('visible=true').first().click();
+  await page.getByPlaceholder('e.g. Groceries, Fuel, Coffee...').fill('Groceries');
   await page.getByText('Continue').click();
 
   await expect(page.getByText('Almost done!')).toBeVisible();
@@ -52,11 +51,11 @@ test('expense CRUD with math expression, custom category, search, sort, group, a
   await page.getByText('Edit', { exact: true }).click();
 
   await expect(page.getByText('Edit Expense')).toBeVisible();
+  await page.getByPlaceholder('e.g., Grocery shopping').fill('Supermarket Run');
   const editAmt = page.getByTestId('expense-amount-input');
   await editAmt.fill('250');
   await editAmt.blur();
   await page.getByText('Continue').click();
-  await page.getByPlaceholder('e.g., Grocery shopping').fill('Supermarket Run');
   await page.getByText('Continue').click();
   await page.getByText('Update Expense').click();
 
@@ -70,16 +69,16 @@ test('expense CRUD with math expression, custom category, search, sort, group, a
 
   // 4. Create second expense with Custom Category "Gym"
   await page.getByLabel('Add expense').last().click();
+  await page.getByPlaceholder('e.g., Grocery shopping').fill('Gym Membership');
   const amt2 = page.getByTestId('expense-amount-input');
   await amt2.fill('50');
   await amt2.blur();
+  await page.getByText('Continue').click();
   await page.getByText('Add New', { exact: true }).click();
   await expect(page.getByText('New Category')).toBeVisible();
   await page.getByPlaceholder('e.g. Subscriptions, Gym').fill('Gym');
   await page.getByText('Save Category').click();
   await expect(page.getByText('Gym', { exact: true }).first()).toBeVisible();
-  await page.getByText('Continue').click();
-  await page.getByPlaceholder('e.g., Grocery shopping').fill('Gym Membership');
   await page.getByText('Continue').click();
   await page.getByText('Save Expense').click();
 

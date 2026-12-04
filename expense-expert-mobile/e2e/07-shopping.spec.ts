@@ -29,16 +29,18 @@ test('shopping list plan, convert to expense, subcategory breakdown, and linked 
   const itemPrices = page.getByPlaceholder('Price');
 
   await itemNames.nth(0).fill('Apples');
-  await itemSubs.nth(0).fill('Produce');
-  await itemQtys.nth(0).fill('2kg');
   await itemPrices.nth(0).fill('120');
   await itemPrices.nth(0).blur();
+  await page.getByLabel('Toggle details for item 1').click();
+  await itemSubs.nth(0).fill('Produce');
+  await itemQtys.nth(0).fill('2kg');
 
   await itemNames.nth(1).fill('Milk');
-  await itemSubs.nth(1).fill('Dairy');
-  await itemQtys.nth(1).fill('1L');
   await itemPrices.nth(1).fill('80');
   await itemPrices.nth(1).blur();
+  await page.getByLabel('Toggle details for item 2').click();
+  await itemSubs.nth(1).fill('Dairy');
+  await itemQtys.nth(1).fill('1L');
 
   await expect(page.getByText('200.00')).toBeVisible();
 

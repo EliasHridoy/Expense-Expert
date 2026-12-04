@@ -11,7 +11,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../theme/ThemeContext';
 import { useCategories } from '../context/CategoryContext';
 import { useToast } from '../context/ToastContext';
-import { CATEGORY_ICONS } from '../services/categoryService';
+import { CATEGORY_ICONS, CategoryItem } from '../services/categoryService';
 import { selectionTap } from '../utils/haptics';
 import { BottomSheetModal } from './BottomSheetModal';
 import { ConfirmModal } from './ConfirmModal';
@@ -26,15 +26,26 @@ export function CategoryCardPicker({ selectedValue, onSelect }: CategoryCardPick
   const { allCategories, addCategory, deleteCategory } = useCategories();
   const { showToast } = useToast();
 
-  const [showAll, setShowAll] = useState(false);
   const [addModalOpen, setAddModalOpen] = useState(false);
   const [newName, setNewName] = useState('');
   const [newIcon, setNewIcon] = useState('🍔');
   const [isAdding, setIsAdding] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<{ id: string; value: string; label: string } | null>(null);
 
-  const displayed = showAll ? allCategories : allCategories.slice(0, 8);
-  const hasMore = allCategories.length > 8;
+  type PickerItem =
+    | { kind: 'category'; category: CategoryItem }
+    | { kind: 'add' };
+
+  const items: PickerItem[] = [
+    ...allCategories.map((category) => ({ kind: 'category' as const, category })),
+    { kind: 'add' },
+  ];
+
+  // Pair items into 2-row columns for horizontal scrolling.
+  const columns: PickerItem[][] = [];
+  for (let i = 0; i < items.length; i += 2) {
+    columns.push(items.slice(i, i + 2));
+  }
 
   const handleAdd = async () => {
     const trimmed = newName.trim();
@@ -80,86 +91,77 @@ export function CategoryCardPicker({ selectedValue, onSelect }: CategoryCardPick
 
   return (
     <View>
-      <View style={styles.grid}>
-        {displayed.map((cat) => {
-          const isSelected = selectedValue === cat.value;
-          return (
-            <TouchableOpacity
-              key={cat.value}
-              activeOpacity={0.8}
-              onPress={() => {
-                selectionTap();
-                onSelect(cat.value);
-              }}
-              style={[
-                styles.card,
-                {
-                  backgroundColor: isSelected ? colors.primaryLight : colors.surface,
-                  borderColor: isSelected ? colors.primary : colors.border,
-                },
-              ]}
-            >
-              {isSelected && cat.isCustom && cat.id && (
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={styles.scrollContent}
+      >
+        {columns.map((col, colIndex) => (
+          <View key={colIndex} style={styles.column}>
+            {col.map((item) => {
+              if (item.kind === 'add') {
+                return (
+                  <TouchableOpacity
+                    key="add-new"
+                    activeOpacity={0.8}
+                    onPress={() => setAddModalOpen(true)}
+                    style={[
+                      styles.card,
+                      styles.addCard,
+                      { backgroundColor: colors.surface, borderColor: colors.border },
+                    ]}
+                  >
+                    <Ionicons name="add" size={22} color={colors.primary} />
+                    <Text style={[styles.cardLabel, { color: colors.primary }]}>Add New</Text>
+                  </TouchableOpacity>
+                );
+              }
+
+              const cat = item.category;
+              const isSelected = selectedValue === cat.value;
+              return (
                 <TouchableOpacity
-                  onPress={() =>
-                    setDeleteTarget({ id: cat.id!, value: cat.value, label: cat.label })
-                  }
-                  style={[styles.deleteBadge, { backgroundColor: colors.danger }]}
-                  hitSlop={6}
+                  key={cat.value}
+                  activeOpacity={0.8}
+                  onPress={() => {
+                    selectionTap();
+                    onSelect(cat.value);
+                  }}
+                  style={[
+                    styles.card,
+                    {
+                      backgroundColor: isSelected ? colors.primaryLight : colors.surface,
+                      borderColor: isSelected ? colors.primary : colors.border,
+                    },
+                  ]}
                 >
-                  <Ionicons name="close" size={11} color="#FFFFFF" />
+                  {isSelected && cat.isCustom && cat.id && (
+                    <TouchableOpacity
+                      onPress={() =>
+                        setDeleteTarget({ id: cat.id!, value: cat.value, label: cat.label })
+                      }
+                      style={[styles.deleteBadge, { backgroundColor: colors.danger }]}
+                      hitSlop={6}
+                    >
+                      <Ionicons name="close" size={11} color="#FFFFFF" />
+                    </TouchableOpacity>
+                  )}
+                  <Text style={styles.cardIcon}>{cat.icon}</Text>
+                  <Text
+                    numberOfLines={1}
+                    style={[
+                      styles.cardLabel,
+                      { color: isSelected ? colors.primaryText : colors.textSecondary },
+                    ]}
+                  >
+                    {cat.label}
+                  </Text>
                 </TouchableOpacity>
-              )}
-              <Text style={styles.cardIcon}>{cat.icon}</Text>
-              <Text
-                numberOfLines={1}
-                style={[
-                  styles.cardLabel,
-                  { color: isSelected ? colors.primaryText : colors.textSecondary },
-                ]}
-              >
-                {cat.label}
-              </Text>
-            </TouchableOpacity>
-          );
-        })}
-
-        {hasMore && (
-          <TouchableOpacity
-            activeOpacity={0.8}
-            onPress={() => {
-              selectionTap();
-              setShowAll((v) => !v);
-            }}
-            style={[
-              styles.card,
-              { backgroundColor: colors.surfaceSecondary, borderColor: 'transparent' },
-            ]}
-          >
-            <Ionicons
-              name={showAll ? 'chevron-up' : 'chevron-down'}
-              size={22}
-              color={colors.textSecondary}
-            />
-            <Text style={[styles.cardLabel, { color: colors.textSecondary }]}>
-              {showAll ? 'Less' : 'More'}
-            </Text>
-          </TouchableOpacity>
-        )}
-
-        <TouchableOpacity
-          activeOpacity={0.8}
-          onPress={() => setAddModalOpen(true)}
-          style={[
-            styles.card,
-            styles.addCard,
-            { backgroundColor: colors.surface, borderColor: colors.border },
-          ]}
-        >
-          <Ionicons name="add" size={22} color={colors.primary} />
-          <Text style={[styles.cardLabel, { color: colors.primary }]}>Add New</Text>
-        </TouchableOpacity>
-      </View>
+              );
+            })}
+          </View>
+        ))}
+      </ScrollView>
 
       <BottomSheetModal
         visible={addModalOpen}
@@ -239,14 +241,20 @@ export function CategoryCardPicker({ selectedValue, onSelect }: CategoryCardPick
 }
 
 const styles = StyleSheet.create({
-  grid: {
+  scrollContent: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
+    gap: 10,
+    paddingTop: 8,
+    paddingRight: 8,
+    paddingBottom: 2,
+  },
+  column: {
+    flexDirection: 'column',
     gap: 10,
   },
   card: {
-    width: '31%',
-    minHeight: 74,
+    width: 100,
+    height: 74,
     borderRadius: 16,
     borderWidth: 1.5,
     padding: 10,

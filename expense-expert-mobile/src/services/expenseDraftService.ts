@@ -16,6 +16,7 @@ import {
   userPath,
 } from './firestoreService';
 import { addExpense } from './expenseService';
+import { getCurrentMonth } from '../utils/dateUtils';
 
 export function subscribeActiveDrafts(
   uid: string,
@@ -83,15 +84,34 @@ export async function applyDraftToMonth(
   draft: ExpenseDraft,
   month: string
 ): Promise<string> {
+  const [yearStr, monthStr] = month.split('-');
+  const expenseDate =
+    month === getCurrentMonth()
+      ? new Date()
+      : new Date(Number(yearStr), Number(monthStr) - 1, 1, 12, 0, 0);
+
+  const expenseId = await addExpense(uid, {
+    title: draft.title,
+    description: draft.description || '',
+    amount: draft.targetAmount,
+    category: draft.category as ExpenseCategory,
+    subcategory: draft.subcategory ?? null,
+    date: expenseDate,
+    isLoan: draft.isLoan,
+    loanPersonId: draft.loanPersonId,
+    draftId: draft.id,
+    installmentIndex: 0,
+  });
+
   return addDocument(userPath(uid, 'draft-applications'), {
     draftId: draft.id,
     month,
     targetAmount: draft.targetAmount,
-    paidAmount: 0,
-    installmentsPaid: 0,
-    totalInstallments: draft.installmentCount,
-    status: DraftApplicationStatus.Pending,
-    payments: [],
+    paidAmount: draft.targetAmount,
+    installmentsPaid: 1,
+    totalInstallments: 1,
+    status: DraftApplicationStatus.Completed,
+    payments: [{ amount: draft.targetAmount, date: expenseDate, expenseId }],
   });
 }
 

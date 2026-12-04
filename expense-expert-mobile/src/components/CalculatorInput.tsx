@@ -1,5 +1,6 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Platform,
   StyleProp,
   StyleSheet,
   Text,
@@ -41,6 +42,7 @@ export function CalculatorInput({
 }: CalculatorInputProps) {
   const { colors } = useTheme();
   const { currencySymbol } = useSettings();
+  const inputRef = useRef<React.ComponentRef<typeof TextInput>>(null);
   const [text, setText] = useState(value != null && value !== 0 ? String(value) : '');
   const [focused, setFocused] = useState(false);
 
@@ -89,13 +91,21 @@ export function CalculatorInput({
     lightTap();
     const next = `${text}${token}`;
     handleChangeText(next);
+    inputRef.current?.focus();
   };
 
   const handleClear = () => {
     lightTap();
     setText('');
     onChangeValue(null);
+    inputRef.current?.focus();
   };
+
+  // Prevent web mousedown from blurring TextInput and unmounting the operator bar before onPress fires.
+  const preventBlurOnWeb =
+    Platform.OS === 'web'
+      ? ({ onMouseDown: (e: { preventDefault: () => void }) => e.preventDefault() } as object)
+      : {};
 
   return (
     <View style={style}>
@@ -121,6 +131,7 @@ export function CalculatorInput({
         ) : null}
 
         <TextInput
+          ref={inputRef}
           testID={testID}
           value={text}
           onChangeText={handleChangeText}
@@ -143,6 +154,7 @@ export function CalculatorInput({
 
         {isExpr && evaluated !== null && (
           <TouchableOpacity
+            {...preventBlurOnWeb}
             onPress={() => {
               lightTap();
               commitEvaluation();
@@ -157,7 +169,7 @@ export function CalculatorInput({
       </View>
 
       {showOperatorBar && focused && (
-        <View style={styles.operatorRow}>
+        <View style={styles.operatorRow} {...preventBlurOnWeb}>
           {OPERATORS.map((op) => (
             <TouchableOpacity
               key={op}
@@ -192,6 +204,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     borderWidth: 1.5,
+    overflow: 'hidden',
   },
   heroWrapper: {
     borderRadius: 18,
@@ -215,6 +228,8 @@ const styles = StyleSheet.create({
   },
   heroInput: {
     flex: 1,
+    minWidth: 0,
+    width: '100%',
     fontSize: 30,
     fontWeight: '800',
     textAlign: 'center',
@@ -222,6 +237,8 @@ const styles = StyleSheet.create({
   },
   stdInput: {
     flex: 1,
+    minWidth: 0,
+    width: '100%',
     fontSize: 16,
     fontWeight: '600',
     padding: 0,
