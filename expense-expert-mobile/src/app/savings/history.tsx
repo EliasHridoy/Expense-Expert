@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { FlatList, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -9,25 +9,41 @@ import {
   ScreenContainer,
 } from '../../components';
 import { useAuth } from '../../context/AuthContext';
+import { useSelectedMonth } from '../../context/MonthContext';
 import { useTheme } from '../../theme/ThemeContext';
-import { SavingSummary } from '../../models/saving.model';
-import { subscribeSavingSummaryByPurpose } from '../../services/savingService';
+import { SavingEntry, SavingGoal } from '../../models/saving.model';
+import { subscribeAllGoals, subscribeAllSavingEntries } from '../../services/savingService';
+import { goalsAsOf, savingSummaryAsOf } from '../../utils/asOf';
+import { formatMonthLabel, getCurrentMonth } from '../../utils/dateUtils';
 
 export default function SavingHistoryScreen() {
   const { user } = useAuth();
   const { colors } = useTheme();
   const router = useRouter();
 
-  const [summaries, setSummaries] = useState<SavingSummary[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
+  const { selectedMonth } = useSelectedMonth();
+  const [goals, setGoals] = useState<SavingGoal[] | null>(null);
+  const [entries, setEntries] = useState<SavingEntry[] | null>(null);
 
   useEffect(() => {
     if (!user) return;
-    return subscribeSavingSummaryByPurpose(user.uid, (data) => {
-      setSummaries(data);
-      setIsLoading(false);
-    });
+    const u1 = subscribeAllGoals(user.uid, setGoals);
+    const u2 = subscribeAllSavingEntries(user.uid, setEntries);
+    return () => {
+      u1();
+      u2();
+    };
   }, [user]);
+
+  const isLoading = !goals || !entries;
+  const summaries = useMemo(
+    () =>
+      savingSummaryAsOf(
+        goalsAsOf(goals ?? [], entries ?? [], selectedMonth, getCurrentMonth()),
+        selectedMonth
+      ),
+    [goals, entries, selectedMonth]
+  );
 
   return (
     <ScreenContainer>
@@ -39,7 +55,7 @@ export default function SavingHistoryScreen() {
           <Ionicons name="chevron-back" size={20} color={colors.text} />
         </TouchableOpacity>
         <Text style={[styles.headerTitle, { color: colors.text }]}>
-          Saving History
+          Saving History · {formatMonthLabel(selectedMonth, true)}
         </Text>
         <View style={{ width: 38 }} />
       </View>

@@ -16,6 +16,7 @@ import {
   ScreenContainer,
 } from '../../components';
 import { useAuth } from '../../context/AuthContext';
+import { useSelectedMonth } from '../../context/MonthContext';
 import { useToast } from '../../context/ToastContext';
 import { useTheme } from '../../theme/ThemeContext';
 import { BankAccount, DurationUnit } from '../../models/saving.model';
@@ -28,7 +29,6 @@ import {
 import {
   computeEndMonth,
   formatMonthLabel,
-  getCurrentMonth,
 } from '../../utils/dateUtils';
 import { selectionTap, successNotification } from '../../utils/haptics';
 
@@ -48,6 +48,7 @@ export default function SavingGoalFormScreen() {
   const { showToast } = useToast();
   const router = useRouter();
 
+  const { selectedMonth } = useSelectedMonth();
   const isEditMode = Boolean(id);
   const [step, setStep] = useState<1 | 2>(1);
   const [isLoading, setIsLoading] = useState(isEditMode);
@@ -57,7 +58,7 @@ export default function SavingGoalFormScreen() {
   const [purpose, setPurpose] = useState('');
   const [targetAmount, setTargetAmount] = useState<number | null>(null);
   const [bankAccountId, setBankAccountId] = useState('');
-  const [startMonth, setStartMonth] = useState(getCurrentMonth());
+  const [startMonth, setStartMonth] = useState(selectedMonth);
   const [durationValue, setDurationValue] = useState(6);
   const [durationUnit, setDurationUnit] = useState<DurationUnit>('months');
 

@@ -12,6 +12,8 @@ import { CategoryCardPickerComponent } from '../../../../shared/components/categ
 import { SubcategoryComboboxComponent } from '../../../../shared/components/subcategory-combobox/subcategory-combobox.component';
 import { CategoryService } from '../../../../core/services/category.service';
 import { CalculatableNumberDirective } from '../../../../shared/directives/calculatable-number.directive';
+import { MonthService } from '../../../../core/services/month.service';
+import { defaultDateForMonth, toDateInput } from '../../../../shared/utils/month.util';
 
 @Component({
   selector: 'app-shopping-form',
@@ -337,6 +339,7 @@ import { CalculatableNumberDirective } from '../../../../shared/directives/calcu
   `,
 })
 export class ShoppingFormComponent implements OnInit {
+  private monthService = inject(MonthService);
   private fb = inject(FormBuilder);
   private shoppingListService = inject(ShoppingListService);
   private categoryService = inject(CategoryService);
@@ -357,7 +360,7 @@ export class ShoppingFormComponent implements OnInit {
 
   form: FormGroup = this.fb.group({
     name: ['Grocery Shopping', Validators.required],
-    date: [new Date().toISOString().split('T')[0], Validators.required],
+    date: [toDateInput(defaultDateForMonth(this.monthService.selected())), Validators.required],
     category: [ExpenseCategory.Food, Validators.required],
     subcategory: [''],
     items: this.fb.array([]),

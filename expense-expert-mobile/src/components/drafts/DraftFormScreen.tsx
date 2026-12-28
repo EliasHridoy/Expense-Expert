@@ -52,7 +52,6 @@ export function DraftFormScreen({ draftId }: DraftFormScreenProps) {
 
   const [persons, setPersons] = useState<Person[]>([]);
   const [targetAmount, setTargetAmount] = useState<number | null>(null);
-  const [installmentCount, setInstallmentCount] = useState<number>(1);
   const [category, setCategory] = useState<string>(ExpenseCategory.Other);
   const [subcategory, setSubcategory] = useState('');
   const [title, setTitle] = useState('');
@@ -70,7 +69,6 @@ export function DraftFormScreen({ draftId }: DraftFormScreenProps) {
     return subscribeDraftById(user.uid, draftId, (d) => {
       if (d) {
         setTargetAmount(d.targetAmount);
-        setInstallmentCount(d.installmentCount || 1);
         setCategory(d.category);
         setSubcategory(d.subcategory || '');
         setTitle(d.title);
@@ -83,7 +81,7 @@ export function DraftFormScreen({ draftId }: DraftFormScreenProps) {
   }, [user, draftId]);
 
   const canProceed = () => {
-    if (step === 1) return targetAmount !== null && targetAmount > 0 && installmentCount >= 1;
+    if (step === 1) return targetAmount !== null && targetAmount > 0;
     if (step === 2) return Boolean(category);
     if (step === 3) return Boolean(title.trim());
     return true;
@@ -113,7 +111,7 @@ export function DraftFormScreen({ draftId }: DraftFormScreenProps) {
         category,
         subcategory: sub,
         targetAmount,
-        installmentCount: Math.max(1, installmentCount),
+        installmentCount: 1,
         isLoan,
         loanPersonId: isLoan ? loanPersonId : null,
       };
@@ -191,78 +189,12 @@ export function DraftFormScreen({ draftId }: DraftFormScreenProps) {
                   TARGET AMOUNT
                 </Text>
                 <CalculatorInput
+                  testID="draft-target-amount"
                   value={targetAmount}
                   onChangeValue={setTargetAmount}
                   hero
                   autoFocus={!isEditMode}
                 />
-              </View>
-
-              <View
-                style={[
-                  styles.card,
-                  { backgroundColor: colors.surface, borderColor: colors.border },
-                ]}
-              >
-                <View style={styles.installHeader}>
-                  <Text style={[styles.sectionLabel, { color: colors.text }]}>
-                    Installments
-                  </Text>
-                  <Text style={[styles.installBadge, { color: colors.primary }]}>
-                    {installmentCount}x
-                  </Text>
-                </View>
-
-                <View style={styles.presetRow}>
-                  {[1, 2, 3, 6, 12, 24].map((n) => {
-                    const active = installmentCount === n;
-                    return (
-                      <TouchableOpacity
-                        key={n}
-                        onPress={() => {
-                          selectionTap();
-                          setInstallmentCount(n);
-                        }}
-                        style={[
-                          styles.presetChip,
-                          {
-                            backgroundColor: active
-                              ? colors.primaryLight
-                              : colors.surfaceSecondary,
-                            borderColor: active ? colors.primary : 'transparent',
-                          },
-                        ]}
-                      >
-                        <Text
-                          style={[
-                            styles.presetText,
-                            { color: active ? colors.primaryText : colors.text },
-                          ]}
-                        >
-                          {n}x
-                        </Text>
-                      </TouchableOpacity>
-                    );
-                  })}
-                </View>
-
-                <View style={styles.stepperRow}>
-                  <TouchableOpacity
-                    onPress={() => setInstallmentCount((v) => Math.max(1, v - 1))}
-                    style={[styles.stepperBtn, { backgroundColor: colors.surfaceSecondary }]}
-                  >
-                    <Ionicons name="remove" size={20} color={colors.text} />
-                  </TouchableOpacity>
-                  <Text style={[styles.stepperVal, { color: colors.text }]}>
-                    {installmentCount}
-                  </Text>
-                  <TouchableOpacity
-                    onPress={() => setInstallmentCount((v) => v + 1)}
-                    style={[styles.stepperBtn, { backgroundColor: colors.surfaceSecondary }]}
-                  >
-                    <Ionicons name="add" size={20} color={colors.text} />
-                  </TouchableOpacity>
-                </View>
               </View>
             </View>
           )}
@@ -399,7 +331,7 @@ export function DraftFormScreen({ draftId }: DraftFormScreenProps) {
                     </Text>
                   </View>
                   <Text style={[styles.summaryMeta, { color: colors.textMuted }]}>
-                    {category} • {installmentCount} installment(s)
+                    {category}{subcategory.trim() ? ` • ${subcategory.trim()}` : ''}
                   </Text>
                 </View>
               </View>

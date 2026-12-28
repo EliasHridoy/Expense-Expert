@@ -1,9 +1,11 @@
 import { Injectable, inject } from '@angular/core';
-import { where, orderBy } from '@angular/fire/firestore';
-import { Observable } from 'rxjs';
+import { where, orderBy, arrayUnion } from '@angular/fire/firestore';
+import { Observable, map } from 'rxjs';
 import { FirestoreService } from './firestore.service';
 import { AuthService } from './auth.service';
 import { Expense, CreateExpenseDto, UpdateExpenseDto } from '../models/expense.model';
+import { IncomeEntry } from '../models/income.model';
+import { DatedAmount } from '../../shared/utils/as-of.util';
 
 @Injectable({ providedIn: 'root' })
 export class ExpenseService {
@@ -74,20 +76,44 @@ export class ExpenseService {
     );
   }
 
-  async clearLoan(expenseId: string): Promise<void> {
-    return this.firestoreService.updateDocument(`${this.expensesPath}/${expenseId}`, {
+  /** Mark a loan as returned in full, dating the outstanding part. */
+  async clearLoan(expense: Expense, date: Date = new Date()): Promise<void> {
+    const outstanding = Math.max(0, expense.amount - (expense.loanRepaid ?? 0));
+    return this.firestoreService.updateDocument(`${this.expensesPath}/${expense.id}`, {
+      loanRepaid: expense.amount,
       loanCleared: true,
+      ...(outstanding > 0 ? { loanRepayments: this.repaymentOn(date, outstanding) } : {}),
     });
   }
 
   /** Record a partial repayment on a loan. Auto-clears if fully repaid. */
-  async recordLoanRepayment(expense: Expense, repaymentAmount: number): Promise<void> {
+  async recordLoanRepayment(expense: Expense, repaymentAmount: number, date: Date = new Date()): Promise<void> {
     const newRepaid = (expense.loanRepaid ?? 0) + repaymentAmount;
     const isFullyRepaid = newRepaid >= expense.amount;
     return this.firestoreService.updateDocument(`${this.expensesPath}/${expense.id}`, {
       loanRepaid: newRepaid,
       loanCleared: isFullyRepaid,
+      loanRepayments: this.repaymentOn(date, repaymentAmount),
     });
+  }
+
+  private repaymentOn(date: Date, amount: number) {
+    return arrayUnion({ month: this.formatMonth(date), amount, at: Date.now() });
+  }
+
+  /** When money was repaid on loans taken: the expenses those repayments created. */
+  getLoanTakenRepayments(): Observable<DatedAmount[]> {
+    return this.firestoreService
+      .getCollection<Expense>(this.expensesPath, where('loanTakenId', '>', ''))
+      .pipe(map((list) => list.map((e) => ({ refId: e.loanTakenId!, month: e.month, amount: e.amount }))));
+  }
+
+  /** Money returned on loans given that the mobile app recorded as income. */
+  getLoanGivenReturns(): Observable<DatedAmount[]> {
+    const path = this.firestoreService.userPath(this.authService.currentUser()!.uid, 'income-entries');
+    return this.firestoreService
+      .getCollection<IncomeEntry>(path, where('loanGivenId', '>', ''))
+      .pipe(map((list) => list.map((e) => ({ refId: e.loanGivenId!, month: e.month, amount: e.amount }))));
   }
 
   getAllLoans(): Observable<Expense[]> {

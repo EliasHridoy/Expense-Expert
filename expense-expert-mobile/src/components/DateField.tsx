@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Platform, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { Platform, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import DateTimePicker, { DateTimePickerEvent } from '@react-native-community/datetimepicker';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../theme/ThemeContext';
@@ -89,24 +89,31 @@ export function DateField({ value, onChange, label = 'Date' }: DateFieldProps) {
       </View>
 
       {Platform.OS === 'web' ? (
-        <TextInput
+        <input
+          type="date"
+          aria-label={label}
           value={currentStr}
-          onChangeText={(txt) => {
+          onChange={(e) => {
+            const txt = e.target.value;
             if (/^\d{4}-\d{2}-\d{2}$/.test(txt)) {
               const parsed = new Date(`${txt}T00:00:00`);
               if (!isNaN(parsed.getTime())) onChange(parsed);
             }
           }}
-          placeholder="YYYY-MM-DD"
-          placeholderTextColor={colors.textMuted}
-          style={[
-            styles.fieldBtn,
-            {
-              backgroundColor: colors.surfaceSecondary,
-              borderColor: colors.border,
-              color: colors.text,
-            },
-          ]}
+          style={{
+            width: '100%',
+            boxSizing: 'border-box',
+            backgroundColor: colors.surfaceSecondary,
+            border: `1px solid ${colors.border}`,
+            borderRadius: 12,
+            padding: '12px 14px',
+            color: colors.text,
+            fontSize: 15,
+            fontWeight: 500,
+            fontFamily: 'inherit',
+            outline: 'none',
+            colorScheme: isDark ? 'dark' : 'light',
+          }}
         />
       ) : (
         <>

@@ -7,10 +7,15 @@ import { CategoryBreakdown, MonthSummary, SubcategoryBreakdown } from '../models
 import { DraftApplication } from '../models/expense-draft.model';
 import { getMonthsBetween } from './dateUtils';
 
+function toSafeAmount(value: unknown): number {
+  const num = Number(value);
+  return Number.isFinite(num) ? num : 0;
+}
+
 export function getSalaryForMonth(profile: UserProfile | null, month: string): number {
   if (!profile) return 0;
   if (profile.salaries && profile.salaries[month] !== undefined) {
-    return profile.salaries[month];
+    return toSafeAmount(profile.salaries[month]);
   }
   if (profile.salaries) {
     const pastMonths = Object.keys(profile.salaries).sort();
@@ -18,12 +23,24 @@ export function getSalaryForMonth(profile: UserProfile | null, month: string): n
       const monthsBefore = pastMonths.filter((m) => m < month);
       if (monthsBefore.length > 0) {
         const closestMonth = monthsBefore[monthsBefore.length - 1];
-        return profile.salaries[closestMonth];
+        return toSafeAmount(profile.salaries[closestMonth]);
       }
-      return profile.salaries[pastMonths[0]];
+      return toSafeAmount(profile.salaries[pastMonths[0]]);
     }
   }
-  return profile.monthlySalary ?? 0;
+  return toSafeAmount(profile.monthlySalary);
+}
+
+export function isBalanceAffectingExpense(
+  expense: Pick<Expense, 'isPreviousLoan'>
+): boolean {
+  return !expense.isPreviousLoan;
+}
+
+export function isBalanceAffectingLoanTaken(
+  loan: Pick<LoanTaken, 'isPreviousLoan'>
+): boolean {
+  return !loan.isPreviousLoan;
 }
 
 export interface ComputeMonthSummaryInput {
@@ -43,23 +60,27 @@ export function computeMonthSummary({
   allLoansTaken,
   profile,
 }: ComputeMonthSummaryInput): MonthSummary {
-  const expenses = allExpenses.filter((e) => e.month === month);
+  const expenses = allExpenses.filter(
+    (e) => e.month === month && isBalanceAffectingExpense(e)
+  );
   const savingEntries = allSavingEntries.filter((e) => e.month === month);
   const incomeEntries = allIncomeEntries.filter((e) => e.month === month);
-  const loansTakenThisMonth = allLoansTaken.filter((l) => l.month === month);
+  const loansTakenThisMonth = allLoansTaken.filter(
+    (l) => l.month === month && isBalanceAffectingLoanTaken(l)
+  );
 
-  const totalExpenses = expenses.reduce((sum, e) => sum + e.amount, 0);
+  const totalExpenses = expenses.reduce((sum, e) => sum + toSafeAmount(e.amount), 0);
   const totalSavings = savingEntries.reduce(
-    (sum, e) => sum + (e.type === 'deposit' ? e.amount : -e.amount),
+    (sum, e) => sum + (e.type === 'deposit' ? toSafeAmount(e.amount) : -toSafeAmount(e.amount)),
     0
   );
   const savingsInExpenses = expenses
     .filter((e) => e.category === ExpenseCategory.Savings)
-    .reduce((sum, e) => sum + e.amount, 0);
+    .reduce((sum, e) => sum + toSafeAmount(e.amount), 0);
 
   const salary = getSalaryForMonth(profile, month);
-  const additionalIncome = incomeEntries.reduce((sum, e) => sum + e.amount, 0);
-  const loansTakenIncome = loansTakenThisMonth.reduce((sum, l) => sum + l.amount, 0);
+  const additionalIncome = incomeEntries.reduce((sum, e) => sum + toSafeAmount(e.amount), 0);
+  const loansTakenIncome = loansTakenThisMonth.reduce((sum, l) => sum + toSafeAmount(l.amount), 0);
   const currentMonthIncome = salary + additionalIncome + loansTakenIncome;
 
   let previousMonthRemaining = 0;
@@ -67,22 +88,26 @@ export function computeMonthSummary({
   if (createdAt) {
     const pastMonths = getMonthsBetween(createdAt, month);
     for (const pastMonth of pastMonths) {
-      const pastExpenses = allExpenses.filter((e) => e.month === pastMonth);
+      const pastExpenses = allExpenses.filter(
+        (e) => e.month === pastMonth && isBalanceAffectingExpense(e)
+      );
       const pastSavings = allSavingEntries.filter((e) => e.month === pastMonth);
       const pastIncome = allIncomeEntries.filter((e) => e.month === pastMonth);
-      const pastLoansTaken = allLoansTaken.filter((l) => l.month === pastMonth);
+      const pastLoansTaken = allLoansTaken.filter(
+        (l) => l.month === pastMonth && isBalanceAffectingLoanTaken(l)
+      );
 
-      const pastTotalExpenses = pastExpenses.reduce((sum, e) => sum + e.amount, 0);
+      const pastTotalExpenses = pastExpenses.reduce((sum, e) => sum + toSafeAmount(e.amount), 0);
       const pastTotalSavings = pastSavings.reduce(
-        (sum, e) => sum + (e.type === 'deposit' ? e.amount : -e.amount),
+        (sum, e) => sum + (e.type === 'deposit' ? toSafeAmount(e.amount) : -toSafeAmount(e.amount)),
         0
       );
       const pastSavingsInExpenses = pastExpenses
         .filter((e) => e.category === ExpenseCategory.Savings)
-        .reduce((sum, e) => sum + e.amount, 0);
-      const pastAdditionalIncome = pastIncome.reduce((sum, e) => sum + e.amount, 0);
+        .reduce((sum, e) => sum + toSafeAmount(e.amount), 0);
+      const pastAdditionalIncome = pastIncome.reduce((sum, e) => sum + toSafeAmount(e.amount), 0);
       const pastSalary = getSalaryForMonth(profile, pastMonth);
-      const pastLoansTakenIncome = pastLoansTaken.reduce((sum, l) => sum + l.amount, 0);
+      const pastLoansTakenIncome = pastLoansTaken.reduce((sum, l) => sum + toSafeAmount(l.amount), 0);
       const pastTotalIncome = pastSalary + pastAdditionalIncome + pastLoansTakenIncome;
 
       previousMonthRemaining +=
@@ -124,6 +149,7 @@ export function computeCategoryBreakdown(
   let grandTotal = 0;
 
   for (const expense of expenses) {
+    if (!isBalanceAffectingExpense(expense)) continue;
     if (!categoryMap.has(expense.category)) {
       categoryMap.set(expense.category, { total: 0, count: 0, subMap: new Map() });
     }

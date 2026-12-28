@@ -15,16 +15,15 @@ import {
   FAB,
   LoadingView,
   MonthPicker,
-  ProgressBar,
   ScreenContainer,
 } from '../../components';
 import { useAuth } from '../../context/AuthContext';
+import { useSelectedMonth } from '../../context/MonthContext';
 import { useSettings } from '../../context/SettingsContext';
 import { useToast } from '../../context/ToastContext';
 import { useTheme } from '../../theme/ThemeContext';
 import {
   DraftApplication,
-  DraftApplicationStatus,
   ExpenseDraft,
 } from '../../models/expense-draft.model';
 import {
@@ -43,7 +42,7 @@ export default function DraftsListScreen() {
   const { showToast } = useToast();
   const router = useRouter();
 
-  const [currentMonth, setCurrentMonth] = useState(getCurrentMonth());
+  const { selectedMonth: currentMonth, setSelectedMonth: setCurrentMonth } = useSelectedMonth();
   const [drafts, setDrafts] = useState<ExpenseDraft[]>([]);
   const [applications, setApplications] = useState<DraftApplication[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -128,16 +127,6 @@ export default function DraftsListScreen() {
           contentContainerStyle={styles.listContent}
           renderItem={({ item: draft }) => {
             const app = getAppForDraft(draft.id);
-            const pct =
-              app && app.targetAmount > 0
-                ? Math.min((app.paidAmount / app.targetAmount) * 100, 100)
-                : 0;
-            const barColor =
-              app?.status === DraftApplicationStatus.Completed
-                ? colors.success
-                : app?.status === DraftApplicationStatus.Partial
-                ? colors.warning
-                : colors.textMuted;
 
             return (
               <View
@@ -167,13 +156,13 @@ export default function DraftsListScreen() {
                       )}
                     </View>
                     <Text style={[styles.targetMeta, { color: colors.textMuted }]}>
-                      Target: {formatCurrency(draft.targetAmount)} •{' '}
-                      {draft.installmentCount} installment(s)
+                      Amount: {formatCurrency(draft.targetAmount)}
                     </Text>
                   </View>
 
                   <View style={styles.iconActions}>
                     <TouchableOpacity
+                      accessibilityLabel={`Edit ${draft.title}`}
                       onPress={() => router.push(`/drafts/${draft.id}/edit`)}
                       style={styles.iconBtn}
                     >
@@ -184,6 +173,7 @@ export default function DraftsListScreen() {
                       />
                     </TouchableOpacity>
                     <TouchableOpacity
+                      accessibilityLabel={`Delete ${draft.title}`}
                       onPress={() => setDeleteTarget(draft)}
                       style={styles.iconBtn}
                     >
@@ -194,32 +184,17 @@ export default function DraftsListScreen() {
 
                 <View style={[styles.cardFooter, { borderTopColor: colors.borderSubtle }]}>
                   {app ? (
-                    <View style={{ gap: 8 }}>
-                      <View style={styles.trackerHeader}>
-                        <Text style={[styles.trackerText, { color: colors.textSecondary }]}>
-                          {app.installmentsPaid}/{app.totalInstallments} installments
-                        </Text>
-                        <Text style={[styles.trackerText, { color: colors.text }]}>
-                          {formatCurrency(app.paidAmount)} /{' '}
-                          {formatCurrency(app.targetAmount)}
-                        </Text>
-                      </View>
-                      <ProgressBar percent={pct} color={barColor} height={6} />
-                      {app.status !== DraftApplicationStatus.Completed && (
-                        <TouchableOpacity
-                          onPress={() => router.push(`/drafts/${app.id}`)}
-                          style={[
-                            styles.actionBtn,
-                            { backgroundColor: colors.primaryLight },
-                          ]}
-                        >
-                          <Text
-                            style={[styles.actionBtnText, { color: colors.primaryText }]}
-                          >
-                            Record Payment
-                          </Text>
-                        </TouchableOpacity>
-                      )}
+                    <View
+                      style={[
+                        styles.actionBtn,
+                        { backgroundColor: colors.successLight },
+                      ]}
+                    >
+                      <Text
+                        style={[styles.actionBtnText, { color: colors.success }]}
+                      >
+                        ✓ Added to {formatMonthLabel(currentMonth, true)}
+                      </Text>
                     </View>
                   ) : (
                     <TouchableOpacity

@@ -36,6 +36,7 @@
     "react-native-worklets": "0.13.0"
   },
   "devDependencies": {
+    "@playwright/test": "^1.65.2",
     "@types/jest": "^30.0.0",
     "@types/react": "~19.3.0",
     "jest": "^30.5.2",
@@ -48,9 +49,13 @@
     "android": "expo start --android",
     "ios": "expo start --ios",
     "web": "expo start --web",
+    "build:web": "expo export --platform web",
+    "deploy:web": "npm run build:web && firebase deploy --only hosting",
     "lint": "expo lint",
     "typecheck": "tsc --noEmit",
-    "test": "jest"
+    "test": "jest",
+    "test:e2e": "node e2e/run-e2e.js",
+    "test:e2e:fast": "node e2e/run-e2e.js --skip-build"
   },
   "private": true
 }

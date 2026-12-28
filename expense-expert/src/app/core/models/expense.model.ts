@@ -21,6 +21,7 @@ export interface Expense {
   loanPersonId: string | null;
   loanCleared: boolean;
   loanRepaid: number;
+  loanRepayments?: Array<{ month: string; amount: number; at: number }>;
   loanTakenId: string | null; // if this expense is a repayment for a LoanTaken record
   draftId: string | null;
   installmentIndex: number | null;

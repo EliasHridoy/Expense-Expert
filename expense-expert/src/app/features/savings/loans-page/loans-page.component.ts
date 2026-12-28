@@ -1,7 +1,8 @@
-import { Component, inject, signal, computed, OnInit } from '@angular/core';
+import { Component, inject, signal, computed, OnInit, DestroyRef } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { DecimalPipe, DatePipe } from '@angular/common';
 import { Router } from '@angular/router';
+import { toObservable, takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { combineLatest } from 'rxjs';
 import { LoanService } from '../../../core/services/loan.service';
 import { PersonService } from '../../../core/services/person.service';
@@ -11,6 +12,10 @@ import { TourService } from '../../../core/services/tour.service';
 import { LoanTaken, LoanStatus } from '../../../core/models/loan.model';
 import { Person } from '../../../core/models/person.model';
 import { Expense } from '../../../core/models/expense.model';
+import { MonthService } from '../../../core/services/month.service';
+import { MonthPickerComponent } from '../../../shared/components/month-picker/month-picker.component';
+import { AsOfLoan, DatedAmount, loansGivenAsOf, loansTakenAsOf } from '../../../shared/utils/as-of.util';
+import { defaultDateForMonth, getCurrentMonth, toDateInput } from '../../../shared/utils/month.util';
 import { PageHeaderComponent } from '../../../shared/components/page-header/page-header.component';
 import { ConfirmDialogComponent } from '../../../shared/components/confirm-dialog/confirm-dialog.component';
 import { LoadingSpinnerComponent } from '../../../shared/components/loading-spinner/loading-spinner.component';
@@ -24,16 +29,21 @@ interface LoanPersonRow<T> {
   totalAmount: number;
   totalRepaid: number;
   outstanding: number;
-  loans: T[];
+  payable: number;
+  loans: AsOfLoan<T>[];
   expanded?: boolean;
 }
 
 @Component({
   selector: 'app-loans-page',
   standalone: true,
-  imports: [FormsModule, DecimalPipe, DatePipe, PageHeaderComponent, ConfirmDialogComponent, LoadingSpinnerComponent, EmptyStateComponent, CalculatableNumberDirective],
+  imports: [MonthPickerComponent, FormsModule, DecimalPipe, DatePipe, PageHeaderComponent, ConfirmDialogComponent, LoadingSpinnerComponent, EmptyStateComponent, CalculatableNumberDirective],
   template: `
     <app-page-header title="Loans" />
+
+    <div class="mb-4">
+      <app-month-picker [currentMonth]="currentMonth()" (monthChanged)="currentMonth.set($event)" />
+    </div>
 
     <!-- Tab Switcher -->
     <div id="loan-tabs" class="flex gap-1 mb-6 p-1 bg-gray-100 dark:bg-gray-800 rounded-xl w-full sm:w-fit">
@@ -75,7 +85,7 @@ interface LoanPersonRow<T> {
 
         <!-- Add Button -->
         <div id="add-loan-btn" class="flex justify-end mb-4">
-          <button (click)="showAddTaken.set(!showAddTaken()); takenStep.set(1)"
+          <button (click)="toggleAddTaken()"
             class="rounded-lg bg-red-600 px-4 py-2 text-sm font-medium text-white hover:bg-red-700 transition-colors">
             {{ showAddTaken() ? 'Cancel' : '+ Record Loan Taken' }}
           </button>
@@ -146,7 +156,7 @@ interface LoanPersonRow<T> {
 
         <!-- Loans Taken List -->
         @if (takenRows().length === 0) {
-          <app-empty-state icon="💸" message="No loans taken yet" />
+          <app-empty-state icon="💸" message="No loans taken up to this month" />
         } @else {
           <div class="space-y-3">
             @for (row of takenRows(); track row.person.id) {
@@ -178,19 +188,19 @@ interface LoanPersonRow<T> {
                 @if (row.expanded) {
                   <div class="border-t border-gray-100 dark:border-gray-700 bg-gray-50 dark:bg-gray-800/50 p-4">
                     
-                    @if (row.outstanding > 0) {
+                    @if (row.payable > 0) {
                       <div class="mb-5 pb-5 border-b border-gray-200 dark:border-gray-700">
                         <div class="flex flex-wrap items-end justify-end gap-2.5">
                           <div class="flex-1 min-w-[130px]">
                             <label class="block text-[10px] font-medium text-gray-500 uppercase mb-1">Date</label>
-                            <input type="date" [(ngModel)]="personRepayDates[row.person.id]" class="w-full rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 px-3 py-2 text-sm focus:ring-1 focus:ring-red-500" />
+                            <input type="date" [ngModel]="repayDate(row.person.id)" (ngModelChange)="personRepayDates[row.person.id] = $event" class="w-full rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 px-3 py-2 text-sm focus:ring-1 focus:ring-red-500" />
                           </div>
                           <div class="flex-1 min-w-[110px]">
                             <label class="block text-[10px] font-medium text-gray-500 uppercase mb-1">Pay Amount</label>
-                            <input type="text" inputmode="decimal" appCalculatableNumber [(ngModel)]="personRepayAmounts[row.person.id]" [max]="row.outstanding" placeholder="0" class="w-full rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 px-3 py-2 text-sm text-right focus:ring-1 focus:ring-red-500 font-bold" />
+                            <input type="text" inputmode="decimal" appCalculatableNumber [(ngModel)]="personRepayAmounts[row.person.id]" [max]="row.payable" placeholder="0" class="w-full rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 px-3 py-2 text-sm text-right focus:ring-1 focus:ring-red-500 font-bold" />
                           </div>
                           <div class="w-full sm:w-auto">
-                            <button (click)="recordPersonRepayment(row)" [disabled]="!personRepayAmounts[row.person.id] || !personRepayDates[row.person.id]" class="w-full sm:w-auto rounded-lg bg-green-600 px-4 py-2 text-sm font-bold text-white hover:bg-green-700 disabled:opacity-50 transition-colors shadow-sm">Pay</button>
+                            <button (click)="recordPersonRepayment(row)" [disabled]="!personRepayAmounts[row.person.id]" class="w-full sm:w-auto rounded-lg bg-green-600 px-4 py-2 text-sm font-bold text-white hover:bg-green-700 disabled:opacity-50 transition-colors shadow-sm">Pay</button>
                           </div>
                         </div>
                       </div>
@@ -198,20 +208,20 @@ interface LoanPersonRow<T> {
 
                     <h4 class="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-3">Transaction History</h4>
                     <div class="space-y-2">
-                      @for (loan of row.loans; track loan.id || $index) {
+                      @for (view of row.loans; track view.loan.id || $index) {
                         <div class="flex items-center justify-between bg-white dark:bg-gray-800 rounded-lg border border-gray-200 dark:border-gray-700 p-3 shadow-sm">
                           <div>
                             <p class="text-sm font-medium text-gray-900 dark:text-gray-100">
-                              <span class="mr-2">{{ getValidDate(loan.date) | date:'shortDate' }}</span>
-                              <span class="text-gray-500 font-normal">{{ loan.note || 'No note' }}</span>
+                              <span class="mr-2">{{ getValidDate(view.loan.date) | date:'shortDate' }}</span>
+                              <span class="text-gray-500 font-normal">{{ view.loan.note || 'No note' }}</span>
                             </p>
                           </div>
                           <div class="text-right">
-                            <p class="text-sm font-bold text-gray-900 dark:text-gray-100">{{ loan.amount | number:'1.0-0' }}</p>
-                            @if (loan.repaid) {
-                              <p class="text-xs text-green-600 dark:text-green-400 mt-0.5">Repaid: {{ loan.repaid | number:'1.0-0' }}</p>
+                            <p class="text-sm font-bold text-gray-900 dark:text-gray-100">{{ view.loan.amount | number:'1.0-0' }}</p>
+                            @if (view.repaid) {
+                              <p class="text-xs text-green-600 dark:text-green-400 mt-0.5">Repaid: {{ view.repaid | number:'1.0-0' }}</p>
                             }
-                            @if (loan.status === 'cleared') {
+                            @if (view.outstanding <= 0) {
                               <span class="inline-block mt-1 text-[10px] font-bold text-green-600 dark:text-green-400 bg-green-100 dark:bg-green-900/30 px-2 py-0.5 rounded">CLEARED</span>
                             }
                           </div>
@@ -246,7 +256,7 @@ interface LoanPersonRow<T> {
 
         <!-- Add Button -->
         <div id="add-loan-btn" class="flex justify-end mb-4">
-          <button (click)="showAddGiven.set(!showAddGiven()); givenStep.set(1)"
+          <button (click)="toggleAddGiven()"
             class="rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 transition-colors">
             {{ showAddGiven() ? 'Cancel' : '+ Record Loan Given' }}
           </button>
@@ -316,7 +326,7 @@ interface LoanPersonRow<T> {
         }
 
         @if (givenRows().length === 0) {
-          <app-empty-state message="No loans given yet. Add a loan expense with a person assigned." />
+          <app-empty-state message="No loans given up to this month. Add a loan expense with a person assigned." />
         } @else {
           <div class="space-y-3">
             @for (row of givenRows(); track row.person.id) {
@@ -347,14 +357,14 @@ interface LoanPersonRow<T> {
                 @if (row.expanded) {
                   <div class="border-t border-gray-100 dark:border-gray-700 bg-gray-50 dark:bg-gray-800/50 p-4">
                     
-                    @if (row.outstanding > 0) {
+                    @if (row.payable > 0) {
                       <div class="flex flex-col sm:flex-row items-stretch sm:items-end justify-between gap-3 mb-5 pb-5 border-b border-gray-200 dark:border-gray-700">
                         <button (click)="selectedGivenRow = row; showClearConfirm.set(true)" class="text-xs font-medium text-red-500 hover:text-red-700 px-3 py-2 border border-red-200 dark:border-red-800 rounded-lg bg-white dark:bg-gray-800 shadow-sm transition-colors text-center">Clear All Outstanding</button>
 
                         <div class="flex flex-wrap items-end gap-2 justify-end">
                           <div class="flex-1 min-w-[110px]">
                             <label class="block text-[10px] font-medium text-gray-500 uppercase mb-1">Pay Amount</label>
-                            <input type="text" inputmode="decimal" appCalculatableNumber [(ngModel)]="personGivenRepayAmounts[row.person.id]" [max]="row.outstanding" placeholder="0" class="w-full sm:w-28 rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 px-3 py-2 text-sm text-right focus:ring-1 focus:ring-blue-500 font-bold" />
+                            <input type="text" inputmode="decimal" appCalculatableNumber [(ngModel)]="personGivenRepayAmounts[row.person.id]" [max]="row.payable" placeholder="0" class="w-full sm:w-28 rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 px-3 py-2 text-sm text-right focus:ring-1 focus:ring-blue-500 font-bold" />
                           </div>
                           <div class="w-full sm:w-auto">
                             <button (click)="recordPersonGivenRepayment(row)" [disabled]="!personGivenRepayAmounts[row.person.id]" class="w-full sm:w-auto rounded-lg bg-green-600 px-4 py-2 text-sm font-bold text-white hover:bg-green-700 disabled:opacity-50 transition-colors shadow-sm">Receive Pay</button>
@@ -365,20 +375,20 @@ interface LoanPersonRow<T> {
 
                     <h4 class="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-3">Transaction History</h4>
                     <div class="space-y-2">
-                      @for (loan of row.loans; track loan.id || $index) {
+                      @for (view of row.loans; track view.loan.id || $index) {
                         <div class="flex items-center justify-between bg-white dark:bg-gray-800 rounded-lg border border-gray-200 dark:border-gray-700 p-3 shadow-sm">
                           <div>
                             <p class="text-sm font-medium text-gray-900 dark:text-gray-100">
-                              <span class="mr-2">{{ getValidDate(loan.date) | date:'shortDate' }}</span>
-                              <span class="text-gray-500 font-normal">{{ loan.title || 'No note' }}</span>
+                              <span class="mr-2">{{ getValidDate(view.loan.date) | date:'shortDate' }}</span>
+                              <span class="text-gray-500 font-normal">{{ view.loan.title || 'No note' }}</span>
                             </p>
                           </div>
                           <div class="text-right">
-                            <p class="text-sm font-bold text-gray-900 dark:text-gray-100">{{ loan.amount | number:'1.0-0' }}</p>
-                            @if (loan.loanRepaid) {
-                              <p class="text-xs text-green-600 dark:text-green-400 mt-0.5">Received: {{ loan.loanRepaid | number:'1.0-0' }}</p>
+                            <p class="text-sm font-bold text-gray-900 dark:text-gray-100">{{ view.loan.amount | number:'1.0-0' }}</p>
+                            @if (view.repaid) {
+                              <p class="text-xs text-green-600 dark:text-green-400 mt-0.5">Received: {{ view.repaid | number:'1.0-0' }}</p>
                             }
-                            @if (loan.loanCleared) {
+                            @if (view.outstanding <= 0) {
                               <span class="inline-block mt-1 text-[10px] font-bold text-green-600 dark:text-green-400 bg-green-100 dark:bg-green-900/30 px-2 py-0.5 rounded">CLEARED</span>
                             }
                           </div>
@@ -415,9 +425,29 @@ export class LoansPageComponent implements OnInit {
   activeTab = signal<Tab>('taken');
   isLoading = signal(true);
 
+  private monthService = inject(MonthService);
+  private destroyRef = inject(DestroyRef);
+  currentMonth = this.monthService.selected;
+  private month$ = toObservable(this.currentMonth);
+
   persons = signal<Person[]>([]);
-  takenRows = signal<LoanPersonRow<LoanTaken>[]>([]);
-  givenRows = signal<LoanPersonRow<Expense>[]>([]);
+  private givenLoans = signal<Expense[]>([]);
+  private takenLoans = signal<LoanTaken[]>([]);
+  private takenRepayments = signal<DatedAmount[]>([]);
+  private givenReturns = signal<DatedAmount[]>([]);
+
+  takenRows = computed(() =>
+    this.buildRows(
+      loansTakenAsOf(this.takenLoans(), this.takenRepayments(), this.currentMonth(), getCurrentMonth()),
+      (loan) => loan.personId
+    )
+  );
+  givenRows = computed(() =>
+    this.buildRows(
+      loansGivenAsOf(this.givenLoans(), this.givenReturns(), this.currentMonth(), getCurrentMonth()),
+      (loan) => loan.loanPersonId
+    )
+  );
 
   showAddTaken = signal(false);
   showAddGiven = signal(false);
@@ -443,78 +473,82 @@ export class LoansPageComponent implements OnInit {
   givenRepaid = computed(() => this.givenRows().reduce((s, r) => s + r.totalRepaid, 0));
   givenOutstanding = computed(() => this.givenRows().reduce((s, r) => s + r.outstanding, 0));
 
-  private personMap = new Map<string, Person>();
-
   ngOnInit(): void {
     combineLatest([
       this.personService.getPersons(),
       this.expenseService.getAllLoans(),
       this.loanService.getAllLoansTaken(),
-    ]).subscribe(([persons, givenLoans, takenLoans]) => {
-      this.persons.set(persons);
-      this.personMap.clear();
-      persons.forEach((p) => this.personMap.set(p.id, p));
-      
-      this.buildGivenRows(givenLoans, persons);
-      this.buildTakenRows(takenLoans, persons);
-      
-      this.isLoading.set(false);
-      
-      this.tourService.loadTourState().then(() => {
-        this.tourService.tryStartPageTour('loans');
+      this.expenseService.getLoanTakenRepayments(),
+      this.expenseService.getLoanGivenReturns(),
+    ])
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(([persons, givenLoans, takenLoans, takenRepayments, givenReturns]) => {
+        this.persons.set(persons);
+        this.givenLoans.set(givenLoans);
+        this.takenLoans.set(takenLoans);
+        this.takenRepayments.set(takenRepayments);
+        this.givenReturns.set(givenReturns);
+        this.isLoading.set(false);
+
+        this.tourService.loadTourState().then(() => {
+          this.tourService.tryStartPageTour('loans');
+        });
       });
-    });
+
+    // Repayment dates typed for one month should not carry over to another.
+    this.month$
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(() => (this.personRepayDates = {}));
   }
 
-  private buildGivenRows(loans: Expense[], persons: Person[]): void {
-    const personMap = new Map<string, Person>(persons.map((p) => [p.id, p]));
-    const rowMap = new Map<string, LoanPersonRow<Expense>>();
-    for (const loan of loans) {
-      if (!loan.loanPersonId) continue;
-      const person = personMap.get(loan.loanPersonId);
-      if (!person) continue;
-      const row = rowMap.get(loan.loanPersonId) || { person, totalAmount: 0, totalRepaid: 0, outstanding: 0, loans: [], expanded: false };
-      row.totalAmount += loan.amount;
-      row.totalRepaid += loan.loanRepaid ?? 0;
-      row.outstanding += loan.amount - (loan.loanRepaid ?? 0);
-      row.loans.push(loan);
-      rowMap.set(loan.loanPersonId, row);
-    }
-    
-    // Sort loans inside each row oldest to newest
-    const rows = Array.from(rowMap.values());
-    rows.forEach(r => r.loans.sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime()));
-    this.givenRows.set(rows);
-  }
-
-  private buildTakenRows(loans: LoanTaken[], persons: Person[]): void {
-    const personMap = new Map<string, Person>(persons.map((p) => [p.id, p]));
-    const rowMap = new Map<string, LoanPersonRow<LoanTaken>>();
-    const today = new Date().toISOString().split('T')[0];
-    
-    for (const loan of loans) {
-      const person = personMap.get(loan.personId);
-      if (!person) continue;
-      const row = rowMap.get(loan.personId) || { person, totalAmount: 0, totalRepaid: 0, outstanding: 0, loans: [], expanded: false };
-      row.totalAmount += loan.amount;
-      row.totalRepaid += loan.repaid ?? 0;
-      row.outstanding += loan.amount - (loan.repaid ?? 0);
-      row.loans.push(loan);
-      rowMap.set(loan.personId, row);
-      
-      if (!this.personRepayDates[loan.personId]) {
-        this.personRepayDates[loan.personId] = today;
-      }
+  private buildRows<T extends { amount: number; date: Date }>(
+    views: AsOfLoan<T>[],
+    personIdOf: (loan: T) => string | null
+  ): LoanPersonRow<T>[] {
+    const persons = new Map<string, Person>(this.persons().map((p) => [p.id, p]));
+    const rows = new Map<string, LoanPersonRow<T>>();
+    for (const view of views) {
+      const personId = personIdOf(view.loan);
+      const person = personId ? persons.get(personId) : undefined;
+      if (!personId || !person) continue;
+      const row = rows.get(personId) || { person, totalAmount: 0, totalRepaid: 0, outstanding: 0, payable: 0, loans: [], expanded: false };
+      row.totalAmount += view.loan.amount;
+      row.totalRepaid += view.repaid;
+      row.outstanding += view.outstanding;
+      row.payable += view.payable;
+      row.loans.push(view);
+      rows.set(personId, row);
     }
 
     // Sort loans inside each row oldest to newest
-    const rows = Array.from(rowMap.values());
-    rows.forEach(r => r.loans.sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime()));
-    this.takenRows.set(rows);
+    const time = (v: AsOfLoan<T>) => this.getValidDate(v.loan.date)?.getTime() ?? 0;
+    const result = Array.from(rows.values());
+    result.forEach((r) => r.loans.sort((a, b) => time(a) - time(b)));
+    return result;
+  }
+
+  defaultDate(): string {
+    return toDateInput(defaultDateForMonth(this.currentMonth()));
+  }
+
+  repayDate(personId: string): string {
+    return this.personRepayDates[personId] ?? this.defaultDate();
+  }
+
+  toggleAddTaken(): void {
+    this.showAddTaken.set(!this.showAddTaken());
+    this.takenStep.set(1);
+    this.newTaken.date = this.defaultDate();
+  }
+
+  toggleAddGiven(): void {
+    this.showAddGiven.set(!this.showAddGiven());
+    this.givenStep.set(1);
+    this.newGiven.date = this.defaultDate();
   }
 
   getPersonName(id: string): string {
-    return this.personMap.get(id)?.name ?? id;
+    return this.persons().find((p) => p.id === id)?.name ?? id;
   }
 
   getValidDate(dateVal: any): Date | null {
@@ -576,17 +610,17 @@ export class LoansPageComponent implements OnInit {
 
   async recordPersonRepayment(row: LoanPersonRow<LoanTaken>): Promise<void> {
     let amount = this.personRepayAmounts[row.person.id];
-    const date = this.personRepayDates[row.person.id] || new Date().toISOString().split('T')[0];
+    const date = this.repayDate(row.person.id);
     if (!amount || amount <= 0) return;
     
-    if (amount > row.outstanding) {
-      this.toastService.error(`Max repayment is ${row.outstanding}`);
+    if (amount > row.payable) {
+      this.toastService.error(`Max repayment is ${row.payable}`);
       return;
     }
 
     try {
       // Get only uncleared loans, already sorted oldest to newest
-      const activeLoans = row.loans.filter(l => l.status !== 'cleared');
+      const activeLoans = row.loans.filter((v) => v.payable > 0).map((v) => v.loan);
       
       for (const loan of activeLoans) {
         if (amount <= 0) break;
@@ -609,13 +643,13 @@ export class LoansPageComponent implements OnInit {
     let amount = this.personGivenRepayAmounts[row.person.id];
     if (!amount || amount <= 0) return;
     
-    if (amount > row.outstanding) {
-      this.toastService.error(`Max is ${row.outstanding}`);
+    if (amount > row.payable) {
+      this.toastService.error(`Max is ${row.payable}`);
       return;
     }
 
     try {
-      const activeLoans = row.loans.filter(l => !l.loanCleared);
+      const activeLoans = row.loans.filter((v) => v.payable > 0).map((v) => v.loan);
       
       for (const loan of activeLoans) {
         if (amount <= 0) break;
@@ -623,7 +657,7 @@ export class LoansPageComponent implements OnInit {
         const remainingOnLoan = loan.amount - (loan.loanRepaid || 0);
         const paymentForThisLoan = Math.min(amount, remainingOnLoan);
         
-        await this.expenseService.recordLoanRepayment(loan, paymentForThisLoan);
+        await this.expenseService.recordLoanRepayment(loan, paymentForThisLoan, defaultDateForMonth(this.currentMonth()));
         amount -= paymentForThisLoan;
       }
       
@@ -637,8 +671,8 @@ export class LoansPageComponent implements OnInit {
   async clearGivenLoans(): Promise<void> {
     if (!this.selectedGivenRow) return;
     try {
-      for (const loan of this.selectedGivenRow.loans.filter((l) => !l.loanCleared)) {
-        await this.expenseService.clearLoan(loan.id);
+      for (const { loan } of this.selectedGivenRow.loans.filter((v) => !v.loan.loanCleared)) {
+        await this.expenseService.clearLoan(loan, defaultDateForMonth(this.currentMonth()));
       }
       this.toastService.success('Loans cleared');
     } catch {

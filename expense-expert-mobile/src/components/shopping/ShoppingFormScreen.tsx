@@ -19,6 +19,7 @@ import {
   SubcategoryPicker,
 } from '../index';
 import { useAuth } from '../../context/AuthContext';
+import { useSelectedMonth } from '../../context/MonthContext';
 import { useCategories } from '../../context/CategoryContext';
 import { useSettings } from '../../context/SettingsContext';
 import { useToast } from '../../context/ToastContext';
@@ -38,7 +39,7 @@ import {
   updateShoppingList,
 } from '../../services/shoppingListService';
 import { calculateShoppingTotal } from '../../utils/calculations';
-import { toDate } from '../../utils/dateUtils';
+import { defaultDateForMonth, toDate } from '../../utils/dateUtils';
 import { selectionTap, successNotification } from '../../utils/haptics';
 
 function makeEmptyItem(): ShoppingItem {
@@ -64,6 +65,7 @@ export function ShoppingFormScreen({ listId }: ShoppingFormScreenProps) {
   const { showToast } = useToast();
   const router = useRouter();
 
+  const { selectedMonth } = useSelectedMonth();
   const isEditMode = Boolean(listId && listId !== 'new');
   const [isLoading, setIsLoading] = useState(isEditMode);
   const [isSaving, setIsSaving] = useState(false);
@@ -71,7 +73,7 @@ export function ShoppingFormScreen({ listId }: ShoppingFormScreenProps) {
   const [deleteConfirm, setDeleteConfirm] = useState(false);
 
   const [name, setName] = useState('Grocery Shopping');
-  const [date, setDate] = useState<Date>(new Date());
+  const [date, setDate] = useState<Date>(() => defaultDateForMonth(selectedMonth));
   const [category, setCategory] = useState<string>(ExpenseCategory.Food);
   const [subcategory, setSubcategory] = useState('');
   const [items, setItems] = useState<ShoppingItem[]>([
@@ -79,6 +81,12 @@ export function ShoppingFormScreen({ listId }: ShoppingFormScreenProps) {
     makeEmptyItem(),
     makeEmptyItem(),
   ]);
+  const [expandedItems, setExpandedItems] = useState<Record<string, boolean>>({});
+
+  const toggleItemExpanded = (id: string) => {
+    selectionTap();
+    setExpandedItems((prev) => ({ ...prev, [id]: !prev[id] }));
+  };
 
   useEffect(() => {
     if (!user || !isEditMode || !listId) return;
@@ -382,104 +390,140 @@ export function ShoppingFormScreen({ listId }: ShoppingFormScreenProps) {
               </View>
 
               <View style={styles.itemsList}>
-                {items.map((item, idx) => (
-                  <View
-                    key={item.id}
-                    style={[
-                      styles.itemCard,
-                      {
-                        backgroundColor: colors.surfaceSecondary,
-                        borderColor: colors.border,
-                        opacity: item.checked ? 0.72 : 1,
-                      },
-                    ]}
-                  >
-                    <View style={styles.itemTopRow}>
-                      <TouchableOpacity
-                        onPress={() => {
-                          selectionTap();
-                          updateItem(idx, { checked: !item.checked });
-                        }}
-                        style={styles.checkboxRow}
-                      >
-                        <Ionicons
-                          name={item.checked ? 'checkbox' : 'square-outline'}
-                          size={22}
-                          color={item.checked ? colors.success : colors.textMuted}
-                        />
-                      </TouchableOpacity>
-
-                      <TextInput
-                        value={item.name}
-                        onChangeText={(v) => updateItem(idx, { name: v })}
-                        placeholder="Item name (e.g. Milk)"
-                        placeholderTextColor={colors.textMuted}
-                        style={[
-                          styles.itemNameInput,
-                          {
-                            backgroundColor: colors.surface,
-                            borderColor: colors.border,
-                            color: colors.text,
-                            textDecorationLine: item.checked ? 'line-through' : 'none',
-                          },
-                        ]}
-                      />
-
-                      {items.length > 1 && (
+                {items.map((item, idx) => {
+                  const isExpanded = Boolean(expandedItems[item.id]);
+                  const hasOptional = Boolean(
+                    item.subcategory?.trim() || item.quantity?.trim()
+                  );
+                  return (
+                    <View
+                      key={item.id}
+                      style={[
+                        styles.itemCard,
+                        {
+                          backgroundColor: colors.surfaceSecondary,
+                          borderColor: colors.border,
+                          opacity: item.checked ? 0.72 : 1,
+                        },
+                      ]}
+                    >
+                      <View style={styles.itemTopRow}>
                         <TouchableOpacity
-                          onPress={() => removeItemRow(idx)}
-                          hitSlop={8}
+                          onPress={() => {
+                            selectionTap();
+                            updateItem(idx, { checked: !item.checked });
+                          }}
+                          style={styles.checkboxRow}
                         >
                           <Ionicons
-                            name="close-circle"
-                            size={20}
-                            color={colors.textMuted}
+                            name={item.checked ? 'checkbox' : 'square-outline'}
+                            size={22}
+                            color={item.checked ? colors.success : colors.textMuted}
                           />
                         </TouchableOpacity>
+
+                        <TextInput
+                          value={item.name}
+                          onChangeText={(v) => updateItem(idx, { name: v })}
+                          placeholder="Item name (e.g. Milk)"
+                          placeholderTextColor={colors.textMuted}
+                          style={[
+                            styles.itemNameInput,
+                            {
+                              backgroundColor: colors.surface,
+                              borderColor: colors.border,
+                              color: colors.text,
+                              textDecorationLine: item.checked ? 'line-through' : 'none',
+                            },
+                          ]}
+                        />
+
+                        <CalculatorInput
+                          value={item.price > 0 ? item.price : null}
+                          onChangeValue={(v) => updateItem(idx, { price: v ?? 0 })}
+                          placeholder="Price"
+                          showOperatorBar={false}
+                          style={styles.itemPriceInput}
+                        />
+
+                        <TouchableOpacity
+                          onPress={() => toggleItemExpanded(item.id)}
+                          accessibilityLabel={`Toggle details for item ${idx + 1}`}
+                          style={[
+                            styles.expandBtn,
+                            {
+                              backgroundColor: isExpanded || hasOptional
+                                ? colors.primaryLight
+                                : colors.surface,
+                              borderColor: isExpanded || hasOptional
+                                ? colors.primary
+                                : colors.border,
+                            },
+                          ]}
+                          hitSlop={4}
+                        >
+                          <Ionicons
+                            name={isExpanded ? 'chevron-up' : 'chevron-down'}
+                            size={16}
+                            color={
+                              isExpanded || hasOptional
+                                ? colors.primary
+                                : colors.textMuted
+                            }
+                          />
+                        </TouchableOpacity>
+
+                        {items.length > 1 && (
+                          <TouchableOpacity
+                            onPress={() => removeItemRow(idx)}
+                            hitSlop={8}
+                          >
+                            <Ionicons
+                              name="close-circle"
+                              size={20}
+                              color={colors.textMuted}
+                            />
+                          </TouchableOpacity>
+                        )}
+                      </View>
+
+                      {isExpanded && (
+                        <View style={styles.itemBottomRow}>
+                          <TextInput
+                            value={item.subcategory || ''}
+                            onChangeText={(v) => updateItem(idx, { subcategory: v })}
+                            placeholder="Subcategory"
+                            placeholderTextColor={colors.textMuted}
+                            style={[
+                              styles.smallInput,
+                              {
+                                flex: 1.2,
+                                backgroundColor: colors.surface,
+                                borderColor: colors.border,
+                                color: colors.text,
+                              },
+                            ]}
+                          />
+                          <TextInput
+                            value={item.quantity || ''}
+                            onChangeText={(v) => updateItem(idx, { quantity: v })}
+                            placeholder="Qty"
+                            placeholderTextColor={colors.textMuted}
+                            style={[
+                              styles.smallInput,
+                              {
+                                flex: 0.9,
+                                backgroundColor: colors.surface,
+                                borderColor: colors.border,
+                                color: colors.text,
+                              },
+                            ]}
+                          />
+                        </View>
                       )}
                     </View>
-
-                    <View style={styles.itemBottomRow}>
-                      <TextInput
-                        value={item.subcategory || ''}
-                        onChangeText={(v) => updateItem(idx, { subcategory: v })}
-                        placeholder="Subcategory"
-                        placeholderTextColor={colors.textMuted}
-                        style={[
-                          styles.smallInput,
-                          {
-                            flex: 1.2,
-                            backgroundColor: colors.surface,
-                            borderColor: colors.border,
-                            color: colors.text,
-                          },
-                        ]}
-                      />
-                      <TextInput
-                        value={item.quantity || ''}
-                        onChangeText={(v) => updateItem(idx, { quantity: v })}
-                        placeholder="Qty"
-                        placeholderTextColor={colors.textMuted}
-                        style={[
-                          styles.smallInput,
-                          {
-                            flex: 0.9,
-                            backgroundColor: colors.surface,
-                            borderColor: colors.border,
-                            color: colors.text,
-                          },
-                        ]}
-                      />
-                      <CalculatorInput
-                        value={item.price > 0 ? item.price : null}
-                        onChangeValue={(v) => updateItem(idx, { price: v ?? 0 })}
-                        placeholder="Price"
-                        showOperatorBar={false}
-                        style={{ flex: 1.1 }}
-                      />
-                    </View>
-                  </View>
-                ))}
+                  );
+                })}
               </View>
             </View>
           </ScrollView>
@@ -635,19 +679,32 @@ const styles = StyleSheet.create({
   itemTopRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: 6,
   },
   checkboxRow: {
     padding: 2,
   },
   itemNameInput: {
-    flex: 1,
+    flex: 1.5,
+    minWidth: 0,
     borderWidth: 1,
-    borderRadius: 10,
+    borderRadius: 12,
     paddingHorizontal: 10,
-    paddingVertical: 8,
+    paddingVertical: 10,
     fontSize: 14,
     fontWeight: '600',
+  },
+  itemPriceInput: {
+    flex: 1,
+    minWidth: 78,
+  },
+  expandBtn: {
+    width: 30,
+    height: 36,
+    borderRadius: 10,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   itemBottomRow: {
     flexDirection: 'row',

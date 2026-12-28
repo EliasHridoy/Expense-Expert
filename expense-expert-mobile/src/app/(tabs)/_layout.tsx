@@ -13,19 +13,25 @@ export default function TabsLayout() {
     <Tabs
       screenOptions={{
         headerShown: false,
+        tabBarLabelPosition: 'below-icon',
         tabBarActiveTintColor: colors.primary,
         tabBarInactiveTintColor: colors.textMuted,
         tabBarStyle: {
           backgroundColor: colors.tabBarBg,
           borderTopColor: colors.tabBarBorder,
           borderTopWidth: 1,
-          height: (Platform.OS === 'ios' ? 56 : 60) + insets.bottom,
-          paddingBottom: Math.max(insets.bottom, 8),
-          paddingTop: 6,
+          height: (Platform.OS === 'ios' ? 60 : 62) + insets.bottom,
+          paddingBottom: Math.max(insets.bottom, 4),
+          paddingTop: 4,
+        },
+        tabBarIconStyle: {
+          height: 24,
         },
         tabBarLabelStyle: {
           fontSize: 11,
           fontWeight: '600',
+          lineHeight: 14,
+          marginTop: 2,
         },
       }}
     >

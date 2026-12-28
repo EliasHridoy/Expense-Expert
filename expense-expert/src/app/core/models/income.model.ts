@@ -12,6 +12,7 @@ export interface IncomeEntry {
   month: string; // "YYYY-MM"
   note: string;
   date: Date;
+  loanGivenId?: string | null; // set by the mobile app when a loan is returned
   createdAt: Date;
   updatedAt: Date;
 }

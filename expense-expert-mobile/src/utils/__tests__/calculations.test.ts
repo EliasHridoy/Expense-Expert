@@ -214,4 +214,280 @@ describe('calculations', () => {
       })
     ).toBe(250);
   });
+
+  test('new loan given deducts remaining and received repayment adds back', () => {
+    const profile: UserProfile = {
+      monthlySalary: 1000,
+      salaries: { '2026-02': 1000 },
+      createdAt: new Date(2026, 1, 1),
+      updatedAt: baseDate,
+    };
+
+    const loanGiven: Expense = {
+      id: 'lg1',
+      title: 'Loan Given to Alex',
+      description: '',
+      amount: 300,
+      category: ExpenseCategory.Other,
+      date: baseDate,
+      month: '2026-02',
+      isLoan: true,
+      isPreviousLoan: false,
+      loanPersonId: 'p1',
+      loanCleared: false,
+      loanRepaid: 0,
+      loanTakenId: null,
+      draftId: null,
+      installmentIndex: null,
+      createdAt: baseDate,
+      updatedAt: baseDate,
+    };
+
+    const afterGiven = computeMonthSummary({
+      month: '2026-02',
+      allExpenses: [loanGiven],
+      allSavingEntries: [],
+      allIncomeEntries: [],
+      allLoansTaken: [],
+      profile,
+    });
+    expect(afterGiven.totalExpenses).toBe(300);
+    expect(afterGiven.remaining).toBe(700);
+
+    const repaymentIncome: IncomeEntry = {
+      id: 'inc1',
+      source: 'Loan Returned (Alex)',
+      amount: 120,
+      month: '2026-02',
+      note: 'Repayment for Loan Given to Alex',
+      date: baseDate,
+      loanGivenId: 'lg1',
+      loanPersonId: 'p1',
+      createdAt: baseDate,
+      updatedAt: baseDate,
+    };
+
+    const afterRepay = computeMonthSummary({
+      month: '2026-02',
+      allExpenses: [loanGiven],
+      allSavingEntries: [],
+      allIncomeEntries: [repaymentIncome],
+      allLoansTaken: [],
+      profile,
+    });
+    expect(afterRepay.currentMonthIncome).toBe(1120);
+    expect(afterRepay.remaining).toBe(820);
+  });
+
+  test('new loan taken adds to remaining and repayment expense deducts from remaining', () => {
+    const profile: UserProfile = {
+      monthlySalary: 1000,
+      salaries: { '2026-02': 1000 },
+      createdAt: new Date(2026, 1, 1),
+      updatedAt: baseDate,
+    };
+
+    const loanTaken: LoanTaken = {
+      id: 'lt1',
+      personId: 'p1',
+      amount: 400,
+      note: 'Emergency',
+      month: '2026-02',
+      date: baseDate,
+      repaid: 0,
+      status: 'active',
+      isPreviousLoan: false,
+      createdAt: baseDate,
+      updatedAt: baseDate,
+    };
+
+    const repaymentExpense: Expense = {
+      id: 're1',
+      title: 'Loan Repayment (Sam)',
+      description: 'Repayment for loan taken',
+      amount: 150,
+      category: ExpenseCategory.LoanRepayment,
+      date: baseDate,
+      month: '2026-02',
+      isLoan: false,
+      isPreviousLoan: false,
+      loanPersonId: 'p1',
+      loanCleared: false,
+      loanRepaid: 0,
+      loanTakenId: 'lt1',
+      draftId: null,
+      installmentIndex: null,
+      createdAt: baseDate,
+      updatedAt: baseDate,
+    };
+
+    const summary = computeMonthSummary({
+      month: '2026-02',
+      allExpenses: [repaymentExpense],
+      allSavingEntries: [],
+      allIncomeEntries: [],
+      allLoansTaken: [loanTaken],
+      profile,
+    });
+    expect(summary.loansTakenIncome).toBe(400);
+    expect(summary.currentMonthIncome).toBe(1400);
+    expect(summary.totalExpenses).toBe(150);
+    expect(summary.remaining).toBe(1250);
+  });
+
+  test('previous loans are excluded from balance, carryover, and category breakdown, while their repayments affect balance', () => {
+    const profile: UserProfile = {
+      monthlySalary: 1000,
+      salaries: { '2026-01': 1000, '2026-02': 1000 },
+      createdAt: new Date(2026, 0, 1),
+      updatedAt: baseDate,
+    };
+
+    const prevGivenJan: Expense = {
+      id: 'pg1',
+      title: 'Previous Loan to Bob',
+      description: '',
+      amount: 500,
+      category: ExpenseCategory.Other,
+      date: new Date(2026, 0, 10),
+      month: '2026-01',
+      isLoan: true,
+      isPreviousLoan: true,
+      loanPersonId: 'p1',
+      loanCleared: false,
+      loanRepaid: 0,
+      loanTakenId: null,
+      draftId: null,
+      installmentIndex: null,
+      createdAt: baseDate,
+      updatedAt: baseDate,
+    };
+
+    const prevGivenFeb: Expense = {
+      ...prevGivenJan,
+      id: 'pg2',
+      date: baseDate,
+      month: '2026-02',
+    };
+
+    const prevTakenJan: LoanTaken = {
+      id: 'pt1',
+      personId: 'p2',
+      amount: 600,
+      note: 'Old debt',
+      month: '2026-01',
+      date: new Date(2026, 0, 12),
+      repaid: 0,
+      status: 'active',
+      isPreviousLoan: true,
+      createdAt: baseDate,
+      updatedAt: baseDate,
+    };
+
+    const prevTakenFeb: LoanTaken = {
+      ...prevTakenJan,
+      id: 'pt2',
+      month: '2026-02',
+      date: baseDate,
+    };
+
+    // Without any repayments, previous loans in Jan and Feb must not affect anything
+    const beforeRepay = computeMonthSummary({
+      month: '2026-02',
+      allExpenses: [prevGivenJan, prevGivenFeb],
+      allSavingEntries: [],
+      allIncomeEntries: [],
+      allLoansTaken: [prevTakenJan, prevTakenFeb],
+      profile,
+    });
+    expect(beforeRepay.previousMonthRemaining).toBe(1000);
+    expect(beforeRepay.loansTakenIncome).toBe(0);
+    expect(beforeRepay.currentMonthIncome).toBe(1000);
+    expect(beforeRepay.totalExpenses).toBe(0);
+    expect(beforeRepay.expenseCount).toBe(0);
+    expect(beforeRepay.remaining).toBe(2000);
+    expect(computeCategoryBreakdown([prevGivenFeb], [])).toEqual([]);
+
+    // Repayments for previous loans DO affect balance
+    const prevTakenRepayment: Expense = {
+      id: 'ptr1',
+      title: 'Loan Repayment',
+      description: 'Repayment for loan taken',
+      amount: 200,
+      category: ExpenseCategory.LoanRepayment,
+      date: baseDate,
+      month: '2026-02',
+      isLoan: false,
+      isPreviousLoan: false,
+      loanPersonId: 'p2',
+      loanCleared: false,
+      loanRepaid: 0,
+      loanTakenId: 'pt2',
+      draftId: null,
+      installmentIndex: null,
+      createdAt: baseDate,
+      updatedAt: baseDate,
+    };
+
+    const prevGivenReturn: IncomeEntry = {
+      id: 'pgr1',
+      source: 'Loan Returned (Bob)',
+      amount: 150,
+      month: '2026-02',
+      note: '',
+      date: baseDate,
+      loanGivenId: 'pg2',
+      loanPersonId: 'p1',
+      createdAt: baseDate,
+      updatedAt: baseDate,
+    };
+
+    const afterRepay = computeMonthSummary({
+      month: '2026-02',
+      allExpenses: [prevGivenJan, prevGivenFeb, prevTakenRepayment],
+      allSavingEntries: [],
+      allIncomeEntries: [prevGivenReturn],
+      allLoansTaken: [prevTakenJan, prevTakenFeb],
+      profile,
+    });
+    // Jan carryover = 1000, Feb income = 1000 + 150 = 1150, Feb expenses = 200 -> remaining = 1950
+    expect(afterRepay.previousMonthRemaining).toBe(1000);
+    expect(afterRepay.currentMonthIncome).toBe(1150);
+    expect(afterRepay.totalExpenses).toBe(200);
+    expect(afterRepay.remaining).toBe(1950);
+  });
+
+  it('coerces string amounts to numbers so carryover never concatenates strings', () => {
+    const profile: UserProfile = {
+      monthlySalary: 1000,
+      createdAt: new Date('2026-11-01T00:00:00Z'),
+      updatedAt: new Date('2026-11-01T00:00:00Z'),
+    };
+
+    const stringLoan: LoanTaken = {
+      id: 'l-str',
+      personId: 'p1',
+      amount: '1500' as unknown as number,
+      note: '',
+      date: new Date('2026-11-28T00:00:00Z'),
+      month: '2026-11',
+      repaid: 1500,
+      status: 'cleared',
+      createdAt: new Date('2026-11-28T00:00:00Z'),
+      updatedAt: new Date('2026-11-28T00:00:00Z'),
+    };
+
+    const summary = computeMonthSummary({
+      month: '2026-12',
+      allExpenses: [],
+      allSavingEntries: [],
+      allIncomeEntries: [],
+      allLoansTaken: [stringLoan],
+      profile,
+    });
+
+    expect(summary.previousMonthRemaining).toBe(2500);
+    expect(summary.totalIncome).toBe(3500);
+    expect(summary.remaining).toBe(3500);
+  });
 });

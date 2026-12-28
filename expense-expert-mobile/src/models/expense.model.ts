@@ -18,9 +18,11 @@ export interface Expense {
   date: Date;
   month: string; // "YYYY-MM"
   isLoan: boolean;
+  isPreviousLoan?: boolean;
   loanPersonId: string | null;
   loanCleared: boolean;
   loanRepaid: number;
+  loanRepayments?: Array<{ month: string; amount: number }>; // written by the web app
   loanTakenId: string | null; // if this expense is a repayment for a LoanTaken record
   draftId: string | null;
   installmentIndex: number | null;
@@ -38,6 +40,7 @@ export interface CreateExpenseDto {
   subcategory?: string | null;
   date: Date;
   isLoan: boolean;
+  isPreviousLoan?: boolean;
   loanPersonId: string | null;
   loanTakenId?: string | null;
   draftId?: string | null;
@@ -54,6 +57,7 @@ export interface UpdateExpenseDto {
   subcategory?: string | null;
   date?: Date;
   isLoan?: boolean;
+  isPreviousLoan?: boolean;
   loanPersonId?: string | null;
   loanCleared?: boolean;
   shoppingListId?: string | null;

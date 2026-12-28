@@ -12,7 +12,6 @@ import {
   UpdateSavingGoalDto,
   SavingEntry,
   CreateSavingEntryDto,
-  SavingSummary,
 } from '../models/saving.model';
 
 @Injectable({ providedIn: 'root' })
@@ -59,20 +58,6 @@ export class SavingService {
       this.firestoreService.userPath(this.uid, 'saving-goals'),
       orderBy('purpose', 'asc')
     );
-  }
-
-  /** Returns all goals and filters client-side for those active in the given month */
-  getGoalsActiveInMonth(month: string): Observable<SavingGoal[]> {
-    return this.firestoreService
-      .getCollection<SavingGoal>(
-        this.firestoreService.userPath(this.uid, 'saving-goals'),
-        orderBy('purpose', 'asc')
-      )
-      .pipe(
-        map((goals) =>
-          goals.filter((g) => g.startMonth <= month && g.endMonth >= month)
-        )
-      );
   }
 
   async addGoal(dto: CreateSavingGoalDto): Promise<string> {
@@ -140,30 +125,10 @@ export class SavingService {
     return entryId;
   }
 
-  getSavingSummaryByPurpose(): Observable<SavingSummary[]> {
-    return this.firestoreService
-      .getCollection<SavingGoal>(
-        this.firestoreService.userPath(this.uid, 'saving-goals')
-      )
-      .pipe(
-        map((goals) => {
-          const purposeMap = new Map<string, { totalSaved: number; months: Set<string> }>();
-          for (const goal of goals) {
-            const existing = purposeMap.get(goal.purpose) || {
-              totalSaved: 0,
-              months: new Set<string>(),
-            };
-            existing.totalSaved += goal.savedAmount;
-            existing.months.add(goal.startMonth);
-            purposeMap.set(goal.purpose, existing);
-          }
-          return Array.from(purposeMap.entries()).map(([purpose, data]) => ({
-            purpose,
-            totalSaved: data.totalSaved,
-            months: data.months.size,
-          }));
-        })
-      );
+  getAllEntries(): Observable<SavingEntry[]> {
+    return this.firestoreService.getCollection<SavingEntry>(
+      this.firestoreService.userPath(this.uid, 'saving-entries')
+    );
   }
 
   /** Compute end month string given a start month, duration value, and unit */

@@ -24,7 +24,12 @@
     },
     "web": {
       "output": "single",
-      "favicon": "./assets/images/favicon.png"
+      "favicon": "./assets/images/favicon.png",
+      "name": "Expense Expert",
+      "shortName": "Expense Expert",
+      "description": "Track expenses, savings, loans & shopping lists",
+      "themeColor": "#2563EB",
+      "backgroundColor": "#F8FAFC"
     },
     "plugins": [
       "expo-router",

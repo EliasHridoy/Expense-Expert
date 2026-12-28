@@ -6,8 +6,11 @@ node_modules/
 # Expo
 .expo/
 dist/
+dist-e2e/
 web-build/
 expo-env.d.ts
+playwright-report/
+test-results/
 
 # Native
 .kotlin/
@@ -43,3 +46,4 @@ example
 /android
 
 .env
+.firebase/

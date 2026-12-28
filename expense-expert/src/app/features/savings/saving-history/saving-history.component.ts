@@ -1,8 +1,13 @@
-import { Component, inject, signal, OnInit } from '@angular/core';
+import { Component, inject, signal, OnInit, DestroyRef } from '@angular/core';
+import { toObservable, takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { combineLatest } from 'rxjs';
 import { Router } from '@angular/router';
 import { DecimalPipe } from '@angular/common';
 import { SavingService } from '../../../core/services/saving.service';
 import { SavingSummary } from '../../../core/models/saving.model';
+import { MonthService } from '../../../core/services/month.service';
+import { goalsAsOf, savingSummaryAsOf } from '../../../shared/utils/as-of.util';
+import { getCurrentMonth } from '../../../shared/utils/month.util';
 import { PageHeaderComponent } from '../../../shared/components/page-header/page-header.component';
 import { LoadingSpinnerComponent } from '../../../shared/components/loading-spinner/loading-spinner.component';
 import { EmptyStateComponent } from '../../../shared/components/empty-state/empty-state.component';
@@ -13,6 +18,7 @@ import { EmptyStateComponent } from '../../../shared/components/empty-state/empt
   imports: [DecimalPipe, PageHeaderComponent, LoadingSpinnerComponent, EmptyStateComponent],
   template: `
     <app-page-header title="Saving History" />
+    <p class="text-sm text-gray-500 dark:text-gray-400 mb-4">As of the end of {{ monthLabel() }}</p>
 
     @if (isLoading()) {
       <app-loading-spinner size="lg" [fullPage]="true" />
@@ -51,15 +57,27 @@ import { EmptyStateComponent } from '../../../shared/components/empty-state/empt
 })
 export class SavingHistoryComponent implements OnInit {
   private savingService = inject(SavingService);
+  private monthService = inject(MonthService);
+  private destroyRef = inject(DestroyRef);
+  private month$ = toObservable(this.monthService.selected);
   router = inject(Router);
 
   summaries = signal<SavingSummary[]>([]);
   isLoading = signal(true);
 
+  monthLabel(): string {
+    const [year, month] = this.monthService.selected().split('-').map(Number);
+    return new Date(year, month - 1).toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+  }
+
   ngOnInit(): void {
-    this.savingService.getSavingSummaryByPurpose().subscribe((summaries) => {
-      this.summaries.set(summaries);
-      this.isLoading.set(false);
-    });
+    combineLatest([this.savingService.getAllGoals(), this.savingService.getAllEntries(), this.month$])
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(([goals, entries, month]) => {
+        this.summaries.set(
+          savingSummaryAsOf(goalsAsOf(goals, entries, month, getCurrentMonth()), month)
+        );
+        this.isLoading.set(false);
+      });
   }
 }

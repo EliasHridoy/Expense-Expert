@@ -134,8 +134,8 @@ export class DashboardService {
     return months;
   }
 
-  getMonthlyTrend(months: number = 6): Observable<MonthlyTrend[]> {
-    const monthKeys = this.getPastMonths(months);
+  getMonthlyTrend(months: number, endMonth: string): Observable<MonthlyTrend[]> {
+    const monthKeys = this.getPastMonths(months, endMonth);
 
     const trendObservables = monthKeys.map((month) => {
       const expenses$ = this.firestoreService.getCollection<Expense>(
@@ -245,11 +245,11 @@ export class DashboardService {
     );
   }
 
-  private getPastMonths(count: number): string[] {
+  private getPastMonths(count: number, endMonth: string): string[] {
     const months: string[] = [];
-    const now = new Date();
+    const [endYear, endMonthNum] = endMonth.split('-').map(Number);
     for (let i = 0; i < count; i++) {
-      const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+      const d = new Date(endYear, endMonthNum - 1 - i, 1);
       const year = d.getFullYear();
       const month = String(d.getMonth() + 1).padStart(2, '0');
       months.push(`${year}-${month}`);

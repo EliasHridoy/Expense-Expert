@@ -9,6 +9,7 @@ import {
   updateDocument,
   userPath,
 } from './firestoreService';
+import { addIncomeEntry } from './profileService';
 
 export function subscribeExpensesByMonth(
   uid: string,
@@ -19,7 +20,7 @@ export function subscribeExpensesByMonth(
   return subscribeCollection<Expense>(
     userPath(uid, 'expenses'),
     [where('month', '==', month), orderBy('date', 'desc')],
-    onData,
+    (data) => onData(data.filter((e) => !e.isPreviousLoan)),
     onError
   );
 }
@@ -37,6 +38,7 @@ export async function addExpense(uid: string, dto: CreateExpenseDto): Promise<st
   return addDocument(userPath(uid, 'expenses'), {
     ...dto,
     month,
+    isPreviousLoan: dto.isPreviousLoan ?? false,
     loanCleared: false,
     loanRepaid: 0,
     loanTakenId: dto.loanTakenId ?? null,
@@ -102,12 +104,25 @@ export async function clearLoanGiven(uid: string, expenseId: string): Promise<vo
 export async function recordLoanGivenRepayment(
   uid: string,
   expense: Expense,
-  repaymentAmount: number
+  repaymentAmount: number,
+  repaymentDate: Date = new Date(),
+  personName?: string
 ): Promise<void> {
   const newRepaid = (expense.loanRepaid ?? 0) + repaymentAmount;
   const isFullyRepaid = newRepaid >= expense.amount;
   await updateDocument(`${userPath(uid, 'expenses')}/${expense.id}`, {
     loanRepaid: newRepaid,
     loanCleared: isFullyRepaid,
+  });
+
+  await addIncomeEntry(uid, {
+    source: personName ? `Loan Returned (${personName})` : 'Loan Returned',
+    amount: repaymentAmount,
+    date: repaymentDate,
+    note: expense.title
+      ? `Repayment for ${expense.title}`
+      : 'Repayment for loan given',
+    loanGivenId: expense.id,
+    loanPersonId: expense.loanPersonId ?? null,
   });
 }
