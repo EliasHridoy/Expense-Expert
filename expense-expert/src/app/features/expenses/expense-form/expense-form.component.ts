@@ -12,6 +12,8 @@ import { LoadingSpinnerComponent } from '../../../shared/components/loading-spin
 import { CategoryCardPickerComponent } from '../../../shared/components/category-card-picker/category-card-picker.component';
 import { SubcategoryComboboxComponent } from '../../../shared/components/subcategory-combobox/subcategory-combobox.component';
 import { CalculatableNumberDirective } from '../../../shared/directives/calculatable-number.directive';
+import { MonthService } from '../../../core/services/month.service';
+import { defaultDateForMonth, toDateInput } from '../../../shared/utils/month.util';
 
 @Component({
   selector: 'app-expense-form',
@@ -244,6 +246,7 @@ import { CalculatableNumberDirective } from '../../../shared/directives/calculat
   `,
 })
 export class ExpenseFormComponent implements OnInit {
+  private monthService = inject(MonthService);
   private fb = inject(FormBuilder);
   private expenseService = inject(ExpenseService);
   private personService = inject(PersonService);
@@ -270,7 +273,7 @@ export class ExpenseFormComponent implements OnInit {
     amount: [null, [Validators.required, Validators.min(0.01)]],
     category: [ExpenseCategory.Other, Validators.required],
     subcategory: [''],
-    date: [new Date().toISOString().split('T')[0], Validators.required],
+    date: [toDateInput(defaultDateForMonth(this.monthService.selected())), Validators.required],
     isLoan: [false],
     loanPersonId: [null],
   });

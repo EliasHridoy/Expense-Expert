@@ -22,6 +22,7 @@ import {
 } from '../../components';
 import { useAuth } from '../../context/AuthContext';
 import { useSettings } from '../../context/SettingsContext';
+import { useSelectedMonth } from '../../context/MonthContext';
 import { useTheme } from '../../theme/ThemeContext';
 import { CategoryBreakdown, MonthSummary, MonthlyTrend } from '../../models/dashboard.model';
 import {
@@ -29,7 +30,6 @@ import {
   subscribeMonthlyTrend,
   subscribeMonthSummary,
 } from '../../services/dashboardService';
-import { getCurrentMonth } from '../../utils/dateUtils';
 import { selectionTap } from '../../utils/haptics';
 
 export default function DashboardScreen() {
@@ -38,7 +38,7 @@ export default function DashboardScreen() {
   const { formatCurrency } = useSettings();
   const router = useRouter();
 
-  const [currentMonth, setCurrentMonth] = useState(getCurrentMonth());
+  const { selectedMonth: currentMonth, setSelectedMonth: setCurrentMonth } = useSelectedMonth();
   const [summary, setSummary] = useState<MonthSummary | null>(null);
   const [trend, setTrend] = useState<MonthlyTrend[]>([]);
   const [categories, setCategories] = useState<CategoryBreakdown[]>([]);
@@ -67,9 +67,9 @@ export default function DashboardScreen() {
 
   useEffect(() => {
     if (!user) return;
-    const unsubTrend = subscribeMonthlyTrend(user.uid, 6, setTrend);
+    const unsubTrend = subscribeMonthlyTrend(user.uid, 6, setTrend, currentMonth);
     return unsubTrend;
-  }, [user, reloadKey]);
+  }, [user, currentMonth, reloadKey]);
 
   const toggleCategory = (cat: string) => {
     selectionTap();

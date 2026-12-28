@@ -1,4 +1,4 @@
-import { Component, inject, signal, computed, OnInit } from '@angular/core';
+import { Component, inject, signal, computed, OnInit, DestroyRef } from '@angular/core';
 import { Router } from '@angular/router';
 import { ExpenseService } from '../../../core/services/expense.service';
 import { DashboardService } from '../../../core/services/dashboard.service';
@@ -12,6 +12,9 @@ import { LoadingSpinnerComponent } from '../../../shared/components/loading-spin
 import { RelativeDatePipe } from '../../../shared/pipes/relative-date.pipe';
 import { TourService } from '../../../core/services/tour.service';
 import { FormsModule } from '@angular/forms';
+import { MonthService } from '../../../core/services/month.service';
+import { toObservable, takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { switchMap, tap } from 'rxjs';
 
 @Component({
   selector: 'app-expense-list',
@@ -193,7 +196,10 @@ export class ExpenseListComponent implements OnInit {
   private tourService = inject(TourService);
   router = inject(Router);
 
-  currentMonth = signal(this.getCurrentMonth());
+  private monthService = inject(MonthService);
+  private destroyRef = inject(DestroyRef);
+  currentMonth = this.monthService.selected;
+  private month$ = toObservable(this.currentMonth);
   expenses = signal<Expense[]>([]);
   isLoading = signal(true);
   totalAmount = signal(0);
@@ -251,28 +257,30 @@ export class ExpenseListComponent implements OnInit {
 
   onMonthChange(month: string): void {
     this.currentMonth.set(month);
-    this.loadExpenses();
   }
 
   private loadExpenses(): void {
-    this.isLoading.set(true);
-    this.expenseService.getExpensesByMonth(this.currentMonth()).subscribe((expenses) => {
-      this.expenses.set(expenses);
-      this.totalAmount.set(expenses.reduce((sum, e) => sum + e.amount, 0));
-      this.isLoading.set(false);
+    this.month$
+      .pipe(
+        tap(() => this.isLoading.set(true)),
+        switchMap((month) => this.expenseService.getExpensesByMonth(month)),
+        takeUntilDestroyed(this.destroyRef)
+      )
+      .subscribe((expenses) => {
+        this.expenses.set(expenses);
+        this.totalAmount.set(expenses.reduce((sum, e) => sum + e.amount, 0));
+        this.isLoading.set(false);
 
-      this.tourService.loadTourState().then(() => {
-        this.tourService.tryStartPageTour('expenses');
+        this.tourService.loadTourState().then(() => {
+          this.tourService.tryStartPageTour('expenses');
+        });
       });
-    });
 
-    this.dashboardService.getCurrentMonthSummary(this.currentMonth()).subscribe((summary) => {
-      this.remainingAmount.set(summary.remaining);
-    });
-  }
-
-  private getCurrentMonth(): string {
-    const now = new Date();
-    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+    this.month$
+      .pipe(
+        switchMap((month) => this.dashboardService.getCurrentMonthSummary(month)),
+        takeUntilDestroyed(this.destroyRef)
+      )
+      .subscribe((summary) => this.remainingAmount.set(summary.remaining));
   }
 }

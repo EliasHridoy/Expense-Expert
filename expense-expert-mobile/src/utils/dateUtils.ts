@@ -28,6 +28,14 @@ export function getCurrentMonth(now: Date = new Date()): string {
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
 }
 
+/** Today for the current month, otherwise the same day within `month`. */
+export function defaultDateForMonth(month: string, now: Date = new Date()): Date {
+  if (month === getCurrentMonth(now)) return now;
+  const [year, monthNum] = month.split('-').map(Number);
+  const lastDay = new Date(year, monthNum, 0).getDate();
+  return new Date(year, monthNum - 1, Math.min(now.getDate(), lastDay), 12);
+}
+
 export function shiftMonth(monthStr: string, delta: number): string {
   const [yearStr, monthNumStr] = monthStr.split('-');
   const d = new Date(parseInt(yearStr, 10), parseInt(monthNumStr, 10) - 1 + delta, 1);

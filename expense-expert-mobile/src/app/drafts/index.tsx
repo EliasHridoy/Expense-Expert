@@ -18,6 +18,7 @@ import {
   ScreenContainer,
 } from '../../components';
 import { useAuth } from '../../context/AuthContext';
+import { useSelectedMonth } from '../../context/MonthContext';
 import { useSettings } from '../../context/SettingsContext';
 import { useToast } from '../../context/ToastContext';
 import { useTheme } from '../../theme/ThemeContext';
@@ -41,7 +42,7 @@ export default function DraftsListScreen() {
   const { showToast } = useToast();
   const router = useRouter();
 
-  const [currentMonth, setCurrentMonth] = useState(getCurrentMonth());
+  const { selectedMonth: currentMonth, setSelectedMonth: setCurrentMonth } = useSelectedMonth();
   const [drafts, setDrafts] = useState<ExpenseDraft[]>([]);
   const [applications, setApplications] = useState<DraftApplication[]>([]);
   const [isLoading, setIsLoading] = useState(true);

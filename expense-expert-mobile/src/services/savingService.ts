@@ -6,7 +6,6 @@ import {
   CreateSavingGoalDto,
   SavingEntry,
   SavingGoal,
-  SavingSummary,
   UpdateBankAccountDto,
   UpdateSavingGoalDto,
 } from '../models/saving.model';
@@ -69,20 +68,6 @@ export function subscribeAllGoals(
     userPath(uid, 'saving-goals'),
     [orderBy('purpose', 'asc')],
     onData
-  );
-}
-
-export function subscribeGoalsActiveInMonth(
-  uid: string,
-  month: string,
-  onData: (goals: SavingGoal[]) => void
-): () => void {
-  return subscribeCollection<SavingGoal>(
-    userPath(uid, 'saving-goals'),
-    [orderBy('purpose', 'asc')],
-    (goals) => {
-      onData(goals.filter((g) => g.startMonth <= month && g.endMonth >= month));
-    }
   );
 }
 
@@ -160,31 +145,9 @@ export async function addSavingEntry(
   return entryId;
 }
 
-export function subscribeSavingSummaryByPurpose(
+export function subscribeAllSavingEntries(
   uid: string,
-  onData: (summaries: SavingSummary[]) => void
+  onData: (entries: SavingEntry[]) => void
 ): () => void {
-  return subscribeCollection<SavingGoal>(
-    userPath(uid, 'saving-goals'),
-    [],
-    (goals) => {
-      const purposeMap = new Map<string, { totalSaved: number; months: Set<string> }>();
-      for (const goal of goals) {
-        const existing = purposeMap.get(goal.purpose) || {
-          totalSaved: 0,
-          months: new Set<string>(),
-        };
-        existing.totalSaved += goal.savedAmount;
-        existing.months.add(goal.startMonth);
-        purposeMap.set(goal.purpose, existing);
-      }
-      onData(
-        Array.from(purposeMap.entries()).map(([purpose, data]) => ({
-          purpose,
-          totalSaved: data.totalSaved,
-          months: data.months.size,
-        }))
-      );
-    }
-  );
+  return subscribeCollection<SavingEntry>(userPath(uid, 'saving-entries'), [], onData);
 }

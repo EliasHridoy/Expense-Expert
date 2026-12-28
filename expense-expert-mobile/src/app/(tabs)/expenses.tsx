@@ -21,11 +21,12 @@ import {
 } from '../../components';
 import { useAuth } from '../../context/AuthContext';
 import { useCategories } from '../../context/CategoryContext';
+import { useSelectedMonth } from '../../context/MonthContext';
 import { useTheme } from '../../theme/ThemeContext';
 import { Expense } from '../../models/expense.model';
 import { subscribeExpensesByMonth } from '../../services/expenseService';
 import { subscribeMonthSummary } from '../../services/dashboardService';
-import { formatRelativeDate, getCurrentMonth, toDate } from '../../utils/dateUtils';
+import { formatRelativeDate, toDate } from '../../utils/dateUtils';
 import { selectionTap } from '../../utils/haptics';
 
 type SortBy = 'date' | 'amount' | 'alpha';
@@ -37,7 +38,7 @@ export default function ExpensesScreen() {
   const { getCategoryMeta } = useCategories();
   const router = useRouter();
 
-  const [currentMonth, setCurrentMonth] = useState(getCurrentMonth());
+  const { selectedMonth: currentMonth, setSelectedMonth: setCurrentMonth } = useSelectedMonth();
   const [expenses, setExpenses] = useState<Expense[]>([]);
   const [remainingAmount, setRemainingAmount] = useState(0);
   const [isLoading, setIsLoading] = useState(true);

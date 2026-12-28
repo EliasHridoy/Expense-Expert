@@ -19,6 +19,7 @@ import {
 } from '../index';
 import { useAuth } from '../../context/AuthContext';
 import { useCategories } from '../../context/CategoryContext';
+import { useSelectedMonth } from '../../context/MonthContext';
 import { useSettings } from '../../context/SettingsContext';
 import { useToast } from '../../context/ToastContext';
 import { useTheme } from '../../theme/ThemeContext';
@@ -28,7 +29,7 @@ import {
   subscribeExpenseById,
   updateExpense,
 } from '../../services/expenseService';
-import { toDate } from '../../utils/dateUtils';
+import { defaultDateForMonth, toDate } from '../../utils/dateUtils';
 import { selectionTap, successNotification } from '../../utils/haptics';
 
 const TITLE_SUGGESTIONS = ['Grocery', 'Coffee', 'Transport', 'Utilities', 'Shopping'];
@@ -44,6 +45,7 @@ export function ExpenseFormScreen({ expenseId }: ExpenseFormScreenProps) {
   const { registerSubcategory, getCategoryMeta } = useCategories();
   const { showToast } = useToast();
   const router = useRouter();
+  const { selectedMonth } = useSelectedMonth();
 
   const isEditMode = Boolean(expenseId);
   const [step, setStep] = useState<1 | 2 | 3>(1);
@@ -54,7 +56,7 @@ export function ExpenseFormScreen({ expenseId }: ExpenseFormScreenProps) {
   const [category, setCategory] = useState<string>(ExpenseCategory.Other);
   const [subcategory, setSubcategory] = useState('');
   const [title, setTitle] = useState('');
-  const [date, setDate] = useState<Date>(new Date());
+  const [date, setDate] = useState<Date>(() => defaultDateForMonth(selectedMonth));
   const [description, setDescription] = useState('');
   const [isLoan, setIsLoan] = useState(false);
   const [loanPersonId, setLoanPersonId] = useState<string | null>(null);

@@ -1,5 +1,5 @@
-import { combineLatest } from "rxjs";
-import { Component, inject, signal, OnInit } from '@angular/core';
+import { combineLatest, tap } from 'rxjs';
+import { Component, inject, signal, OnInit, DestroyRef } from '@angular/core';
 import { Router } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { DecimalPipe } from '@angular/common';
@@ -16,6 +16,10 @@ import { ConfirmDialogComponent } from '../../../shared/components/confirm-dialo
 import { BankAccountListComponent, BankAccountWithTotal } from '../bank-account-list/bank-account-list.component';
 import { SavingGoalListComponent } from '../saving-goal-list/saving-goal-list.component';
 import { CalculatableNumberDirective } from '../../../shared/directives/calculatable-number.directive';
+import { MonthService } from '../../../core/services/month.service';
+import { toObservable, takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { goalsAsOf, isGoalVisible } from '../../../shared/utils/as-of.util';
+import { defaultDateForMonth, getCurrentMonth } from '../../../shared/utils/month.util';
 
 @Component({
   selector: 'app-savings-page',
@@ -203,10 +207,13 @@ export class SavingsPageComponent implements OnInit {
   private tourService = inject(TourService);
   router = inject(Router);
 
-  currentMonth = signal(this.getCurrentMonth());
+  private monthService = inject(MonthService);
+  private destroyRef = inject(DestroyRef);
+  currentMonth = this.monthService.selected;
+  private month$ = toObservable(this.currentMonth);
   bankAccounts = signal<BankAccountWithTotal[]>([]);
   goals = signal<SavingGoal[]>([]);
-  totalPendingLoan = signal<number>(0);
+  private storedSaved = new Map<string, number>();
   isLoading = signal(true);
 
   showSaveDialog = signal(false);
@@ -232,7 +239,6 @@ export class SavingsPageComponent implements OnInit {
 
   onMonthChange(month: string): void {
     this.currentMonth.set(month);
-    this.loadGoals();
   }
 
   openSaveDialog(goal: SavingGoal): void {
@@ -252,7 +258,7 @@ export class SavingsPageComponent implements OnInit {
           goalId: this.selectedGoal.id,
           amount: this.saveAmount,
           type: 'deposit',
-          date: new Date(),
+          date: defaultDateForMonth(this.currentMonth()),
           note: this.saveNote,
         },
         this.currentMonth()
@@ -264,7 +270,7 @@ export class SavingsPageComponent implements OnInit {
           description: this.saveNote || `Saving deposit for ${this.selectedGoal.purpose}`,
           amount: this.saveAmount,
           category: ExpenseCategory.Savings,
-          date: new Date(),
+          date: defaultDateForMonth(this.currentMonth()),
           isLoan: false,
           loanPersonId: null,
         });
@@ -278,7 +284,9 @@ export class SavingsPageComponent implements OnInit {
   }
 
   openWithdrawDialog(goal: SavingGoal): void {
-    this.withdrawGoal = goal;
+    // Never more than the goal held that month, nor more than it holds today.
+    const stored = this.storedSaved.get(goal.id) ?? 0;
+    this.withdrawGoal = { ...goal, savedAmount: Math.min(goal.savedAmount, stored) };
     this.withdrawAmount = null;
     this.withdrawNote = '';
     this.showWithdrawDialog.set(true);
@@ -298,7 +306,7 @@ export class SavingsPageComponent implements OnInit {
           goalId: this.withdrawGoal.id,
           amount: this.withdrawAmount,
           type: 'withdrawal',
-          date: new Date(),
+          date: defaultDateForMonth(this.currentMonth()),
           note: this.withdrawNote,
         },
         this.currentMonth()
@@ -329,9 +337,6 @@ export class SavingsPageComponent implements OnInit {
     try {
       await this.savingService.deleteGoal(this.goalToDelete.id);
       this.toastService.success('Saving goal deleted');
-      // No need to manual reload as Firestore real-time listener (if active) handles it,
-      // but if using one-shot read we need to reload. Let's just reload.
-      this.loadGoals();
     } catch {
       this.toastService.error('Failed to delete saving goal');
     }
@@ -343,35 +348,34 @@ export class SavingsPageComponent implements OnInit {
     this.isLoading.set(true);
     combineLatest([
       this.savingService.getBankAccounts(),
-      this.savingService.getAllGoals()
-    ]).subscribe(([accounts, goals]) => {
-      const accountsWithTotals: BankAccountWithTotal[] = accounts.map((acc: BankAccount) => {
-        const accountGoals = goals.filter((g: SavingGoal) => g.bankAccountId === acc.id);
-        const totalSaved = accountGoals.reduce((sum: number, g: SavingGoal) => sum + (g.savedAmount || 0), 0);
-        return { ...acc, totalSaved };
+      this.savingService.getAllGoals(),
+      this.savingService.getAllEntries(),
+      this.month$,
+    ])
+      .pipe(
+        tap(([, goals]) => (this.storedSaved = new Map(goals.map((g) => [g.id, g.savedAmount])))),
+        takeUntilDestroyed(this.destroyRef)
+      )
+      .subscribe(([accounts, goals, entries, month]) => {
+        // In the view, savedAmount is the balance at the end of the selected month.
+        const views = goalsAsOf(goals, entries, month, getCurrentMonth()).map((g) => ({
+          ...g,
+          savedAmount: g.balance,
+        }));
+        this.bankAccounts.set(
+          accounts.map((acc) => ({
+            ...acc,
+            totalSaved: views
+              .filter((g) => g.bankAccountId === acc.id)
+              .reduce((sum, g) => sum + g.balance, 0),
+          }))
+        );
+        this.goals.set(views.filter((g) => isGoalVisible(g, month)));
+        this.isLoading.set(false);
+
+        this.tourService.loadTourState().then(() => {
+          this.tourService.tryStartPageTour('savings');
+        });
       });
-      this.bankAccounts.set(accountsWithTotals);
-      this.isLoading.set(false);
-
-      this.tourService.loadTourState().then(() => {
-        this.tourService.tryStartPageTour('savings');
-      });
-    });
-    this.expenseService.getOutstandingLoans().subscribe((loans) => {
-      const total = loans.reduce((acc, loan) => acc + (loan.amount - (loan.loanRepaid || 0)), 0);
-      this.totalPendingLoan.set(total);
-    });
-    this.loadGoals();
-  }
-
-  private loadGoals(): void {
-    this.savingService.getGoalsActiveInMonth(this.currentMonth()).subscribe((goals) => {
-      this.goals.set(goals);
-    });
-  }
-
-  private getCurrentMonth(): string {
-    const now = new Date();
-    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
   }
 }

@@ -15,6 +15,8 @@ const DURATION_PRESETS: { label: string; value: number; unit: DurationUnit }[] =
   { label: '2 Years', value: 2, unit: 'years' },
   { label: '3 Years', value: 3, unit: 'years' },
 ];
+import { MonthService } from '../../../core/services/month.service';
+
 
 @Component({
   selector: 'app-saving-goal-form',
@@ -214,6 +216,7 @@ const DURATION_PRESETS: { label: string; value: number; unit: DurationUnit }[] =
   `,
 })
 export class SavingGoalFormComponent implements OnInit {
+  private monthService = inject(MonthService);
   private fb = inject(FormBuilder);
   private savingService = inject(SavingService);
   private toastService = inject(ToastService);
@@ -239,7 +242,7 @@ export class SavingGoalFormComponent implements OnInit {
     purpose: ['', Validators.required],
     targetAmount: [null, [Validators.required, Validators.min(1)]],
     bankAccountId: ['', Validators.required],
-    startMonth: [this.getCurrentMonth(), Validators.required],
+    startMonth: [this.monthService.selected(), Validators.required],
     durationValue: [6, [Validators.required, Validators.min(1)]],
     durationUnit: ['months', Validators.required],
   });
@@ -335,10 +338,5 @@ export class SavingGoalFormComponent implements OnInit {
     } finally {
       this.isSaving.set(false);
     }
-  }
-
-  private getCurrentMonth(): string {
-    const now = new Date();
-    return now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0');
   }
 }

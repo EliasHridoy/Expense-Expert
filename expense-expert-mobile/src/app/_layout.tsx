@@ -8,6 +8,7 @@ import { SettingsProvider } from '../context/SettingsContext';
 import { ToastProvider } from '../context/ToastContext';
 import { AuthProvider, useAuth } from '../context/AuthContext';
 import { CategoryProvider } from '../context/CategoryContext';
+import { MonthProvider } from '../context/MonthContext';
 import { LoadingView } from '../components/LoadingView';
 import { UserProfile } from '../models/income.model';
 import { subscribeProfile } from '../services/profileService';
@@ -138,7 +139,9 @@ export default function RootLayout() {
           <ToastProvider>
             <AuthProvider>
               <CategoryProvider>
-                <RootNavigator />
+                <MonthProvider>
+                  <RootNavigator />
+                </MonthProvider>
               </CategoryProvider>
             </AuthProvider>
           </ToastProvider>

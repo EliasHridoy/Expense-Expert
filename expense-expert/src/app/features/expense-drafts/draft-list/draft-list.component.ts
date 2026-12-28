@@ -1,4 +1,4 @@
-import { Component, inject, signal, OnInit } from '@angular/core';
+import { Component, inject, signal, OnInit, DestroyRef } from '@angular/core';
 import { Router } from '@angular/router';
 import { DecimalPipe } from '@angular/common';
 import { ExpenseDraftService } from '../../../core/services/expense-draft.service';
@@ -12,6 +12,9 @@ import { CategoryBadgeComponent } from '../../../shared/components/category-badg
 import { InstallmentTrackerComponent } from '../installment-tracker/installment-tracker.component';
 import { ConfirmDialogComponent } from '../../../shared/components/confirm-dialog/confirm-dialog.component';
 import { TourService } from '../../../core/services/tour.service';
+import { MonthService } from '../../../core/services/month.service';
+import { toObservable, takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { switchMap } from 'rxjs';
 
 @Component({
   selector: 'app-draft-list',
@@ -128,7 +131,10 @@ export class DraftListComponent implements OnInit {
   private tourService = inject(TourService);
   router = inject(Router);
 
-  currentMonth = signal(this.getCurrentMonth());
+  private monthService = inject(MonthService);
+  private destroyRef = inject(DestroyRef);
+  currentMonth = this.monthService.selected;
+  private month$ = toObservable(this.currentMonth);
   drafts = signal<ExpenseDraft[]>([]);
   applications = signal<DraftApplication[]>([]);
   isLoading = signal(true);
@@ -150,7 +156,6 @@ export class DraftListComponent implements OnInit {
 
   onMonthChange(month: string): void {
     this.currentMonth.set(month);
-    this.loadData();
   }
 
   getApplication(draftId: string): DraftApplication | undefined {
@@ -172,7 +177,6 @@ export class DraftListComponent implements OnInit {
     try {
       await this.draftService.deleteDraft(this.draftToDelete.id);
       this.toastService.success('Draft deleted');
-      this.loadData();
     } catch {
       this.toastService.error('Failed to delete draft');
     }
@@ -183,22 +187,23 @@ export class DraftListComponent implements OnInit {
   private loadData(): void {
     this.isLoading.set(true);
 
-    this.draftService.getDrafts().subscribe((drafts) => {
-      this.drafts.set(drafts);
-      this.isLoading.set(false);
+    this.draftService
+      .getDrafts()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((drafts) => {
+        this.drafts.set(drafts);
+        this.isLoading.set(false);
 
-      this.tourService.loadTourState().then(() => {
-        this.tourService.tryStartPageTour('drafts');
+        this.tourService.loadTourState().then(() => {
+          this.tourService.tryStartPageTour('drafts');
+        });
       });
-    });
 
-    this.draftService.getApplicationsForMonth(this.currentMonth()).subscribe((apps) => {
-      this.applications.set(apps);
-    });
-  }
-
-  private getCurrentMonth(): string {
-    const now = new Date();
-    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+    this.month$
+      .pipe(
+        switchMap((month) => this.draftService.getApplicationsForMonth(month)),
+        takeUntilDestroyed(this.destroyRef)
+      )
+      .subscribe((apps) => this.applications.set(apps));
   }
 }

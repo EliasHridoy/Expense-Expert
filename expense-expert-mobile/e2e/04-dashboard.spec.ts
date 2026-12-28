@@ -19,22 +19,22 @@ test('dashboard hero card, 2x2 KPI grid, category/subcategory accordion, month p
   // Add Expense 1: Food -> Dining (400)
   await goToTab(page, 'Dashboard');
   await page.getByLabel('Add expense').click();
+  await page.getByPlaceholder('e.g., Grocery shopping').fill('Dinner');
   await page.getByTestId('expense-amount-input').fill('400');
   await page.getByTestId('expense-amount-input').blur();
+  await page.getByText('Continue').click();
   await page.getByText('Food', { exact: true }).locator('visible=true').first().click();
   await page.getByPlaceholder('e.g. Groceries, Fuel, Coffee...').fill('Dining');
-  await page.getByText('Continue').click();
-  await page.getByPlaceholder('e.g., Grocery shopping').fill('Dinner');
   await page.getByText('Continue').click();
   await page.getByText('Save Expense').click();
 
   // Add Expense 2: Utilities (200)
   await page.getByLabel('Add expense').click();
+  await page.getByPlaceholder('e.g., Grocery shopping').fill('Electric Bill');
   await page.getByTestId('expense-amount-input').fill('200');
   await page.getByTestId('expense-amount-input').blur();
-  await page.getByText('Utilities', { exact: true }).click();
   await page.getByText('Continue').click();
-  await page.getByPlaceholder('e.g., Grocery shopping').fill('Electric Bill');
+  await page.getByText('Utilities', { exact: true }).click();
   await page.getByText('Continue').click();
   await page.getByText('Save Expense').click();
 

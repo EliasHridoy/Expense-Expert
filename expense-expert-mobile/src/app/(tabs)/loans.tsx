@@ -17,11 +17,13 @@ import {
   DateField,
   EmptyState,
   LoadingView,
+  MonthPicker,
   PersonPicker,
   ScreenContainer,
   SegmentedControl,
 } from '../../components';
 import { useAuth } from '../../context/AuthContext';
+import { useSelectedMonth } from '../../context/MonthContext';
 import { useSettings } from '../../context/SettingsContext';
 import { useToast } from '../../context/ToastContext';
 import { useTheme } from '../../theme/ThemeContext';
@@ -38,10 +40,13 @@ import {
   addLoanTaken,
   recordLoanTakenRepayment,
   subscribeAllLoansTaken,
+  subscribeLoanGivenReturns,
+  subscribeLoanTakenRepayments,
 } from '../../services/loanService';
 import { addPersonIfNotExists, subscribePersons } from '../../services/personService';
 import { allocateFifoRepayment } from '../../utils/calculations';
-import { toDate } from '../../utils/dateUtils';
+import { AsOfLoan, DatedAmount, loansGivenAsOf, loansTakenAsOf } from '../../utils/asOf';
+import { defaultDateForMonth, getCurrentMonth, toDate } from '../../utils/dateUtils';
 import { selectionTap, successNotification } from '../../utils/haptics';
 
 type LoanTab = 'taken' | 'given';
@@ -51,7 +56,40 @@ interface LoanPersonRow<T> {
   totalAmount: number;
   totalRepaid: number;
   outstanding: number;
-  loans: T[];
+  payable: number;
+  loans: AsOfLoan<T>[];
+}
+
+function buildRows<T extends { amount: number; date: Date }>(
+  views: AsOfLoan<T>[],
+  personIdOf: (loan: T) => string | null,
+  persons: Map<string, Person>
+): LoanPersonRow<T>[] {
+  const map = new Map<string, LoanPersonRow<T>>();
+  for (const view of views) {
+    const personId = personIdOf(view.loan);
+    const person = personId ? persons.get(personId) : undefined;
+    if (!personId || !person) continue;
+    const row = map.get(personId) || {
+      person,
+      totalAmount: 0,
+      totalRepaid: 0,
+      outstanding: 0,
+      payable: 0,
+      loans: [],
+    };
+    row.totalAmount += view.loan.amount;
+    row.totalRepaid += view.repaid;
+    row.outstanding += view.outstanding;
+    row.payable += view.payable;
+    row.loans.push(view);
+    map.set(personId, row);
+  }
+  const rows = Array.from(map.values());
+  rows.forEach((r) =>
+    r.loans.sort((a, b) => toDate(a.loan.date).getTime() - toDate(b.loan.date).getTime())
+  );
+  return rows;
 }
 
 export default function LoansScreen() {
@@ -60,12 +98,15 @@ export default function LoansScreen() {
   const { formatCurrency } = useSettings();
   const { showToast } = useToast();
   const router = useRouter();
+  const { selectedMonth, setSelectedMonth } = useSelectedMonth();
 
   const [activeTab, setActiveTab] = useState<LoanTab>('taken');
   const [isLoading, setIsLoading] = useState(true);
   const [persons, setPersons] = useState<Person[]>([]);
   const [takenLoans, setTakenLoans] = useState<LoanTaken[]>([]);
   const [givenLoans, setGivenLoans] = useState<Expense[]>([]);
+  const [takenRepayments, setTakenRepayments] = useState<DatedAmount[]>([]);
+  const [givenReturns, setGivenReturns] = useState<DatedAmount[]>([]);
   const [expandedIds, setExpandedIds] = useState<Set<string>>(new Set());
 
   // Add Loan Modal State
@@ -108,12 +149,20 @@ export default function LoansScreen() {
       checkDone();
     });
 
+    const u4 = subscribeLoanTakenRepayments(user.uid, setTakenRepayments);
+    const u5 = subscribeLoanGivenReturns(user.uid, setGivenReturns);
+
     return () => {
       u1();
       u2();
       u3();
+      u4();
+      u5();
     };
   }, [user]);
+
+  // Repayment dates typed for one month should not carry over to another.
+  useEffect(() => setRepayDates({}), [selectedMonth]);
 
   const personMap = useMemo(() => {
     const m = new Map<string, Person>();
@@ -121,58 +170,25 @@ export default function LoansScreen() {
     return m;
   }, [persons]);
 
-  const takenRows = useMemo<LoanPersonRow<LoanTaken>[]>(() => {
-    const map = new Map<string, LoanPersonRow<LoanTaken>>();
-    for (const loan of takenLoans) {
-      const person = personMap.get(loan.personId);
-      if (!person) continue;
-      const row = map.get(loan.personId) || {
-        person,
-        totalAmount: 0,
-        totalRepaid: 0,
-        outstanding: 0,
-        loans: [],
-      };
-      row.totalAmount += loan.amount;
-      const repaid = loan.status === 'cleared' ? loan.amount : (loan.repaid ?? 0);
-      row.totalRepaid += repaid;
-      row.outstanding += Math.max(0, loan.amount - repaid);
-      row.loans.push(loan);
-      map.set(loan.personId, row);
-    }
-    const rows = Array.from(map.values());
-    rows.forEach((r) =>
-      r.loans.sort((a, b) => toDate(a.date).getTime() - toDate(b.date).getTime())
-    );
-    return rows;
-  }, [takenLoans, personMap]);
+  const takenRows = useMemo(
+    () =>
+      buildRows(
+        loansTakenAsOf(takenLoans, takenRepayments, selectedMonth, getCurrentMonth()),
+        (loan) => loan.personId,
+        personMap
+      ),
+    [takenLoans, takenRepayments, selectedMonth, personMap]
+  );
 
-  const givenRows = useMemo<LoanPersonRow<Expense>[]>(() => {
-    const map = new Map<string, LoanPersonRow<Expense>>();
-    for (const loan of givenLoans) {
-      if (!loan.loanPersonId) continue;
-      const person = personMap.get(loan.loanPersonId);
-      if (!person) continue;
-      const row = map.get(loan.loanPersonId) || {
-        person,
-        totalAmount: 0,
-        totalRepaid: 0,
-        outstanding: 0,
-        loans: [],
-      };
-      row.totalAmount += loan.amount;
-      const repaid = loan.loanCleared ? loan.amount : (loan.loanRepaid ?? 0);
-      row.totalRepaid += repaid;
-      row.outstanding += Math.max(0, loan.amount - repaid);
-      row.loans.push(loan);
-      map.set(loan.loanPersonId, row);
-    }
-    const rows = Array.from(map.values());
-    rows.forEach((r) =>
-      r.loans.sort((a, b) => toDate(a.date).getTime() - toDate(b.date).getTime())
-    );
-    return rows;
-  }, [givenLoans, personMap]);
+  const givenRows = useMemo(
+    () =>
+      buildRows(
+        loansGivenAsOf(givenLoans, givenReturns, selectedMonth, getCurrentMonth()),
+        (loan) => loan.loanPersonId,
+        personMap
+      ),
+    [givenLoans, givenReturns, selectedMonth, personMap]
+  );
 
   const takenTotals = useMemo(
     () => ({
@@ -205,7 +221,7 @@ export default function LoansScreen() {
   const openAddModal = () => {
     setModalStep(1);
     setFormAmount(null);
-    setFormDate(new Date());
+    setFormDate(defaultDateForMonth(selectedMonth));
     setFormPersonId('');
     setFormNote('');
     setFormIsPrevious(false);
@@ -263,15 +279,15 @@ export default function LoansScreen() {
   const handleTakenRepay = async (row: LoanPersonRow<LoanTaken>) => {
     if (!user) return;
     const amt = repayAmounts[`taken:${row.person.id}`];
-    const date = repayDates[`taken:${row.person.id}`] || new Date();
+    const date = repayDates[`taken:${row.person.id}`] || defaultDateForMonth(selectedMonth);
     if (!amt || amt <= 0) return;
-    if (amt > row.outstanding) {
-      showToast(`Max repayment is ${formatCurrency(row.outstanding)}`, 'error');
+    if (amt > row.payable) {
+      showToast(`Max repayment is ${formatCurrency(row.payable)}`, 'error');
       return;
     }
 
     try {
-      const activeLoans = row.loans.filter((l) => l.status !== 'cleared');
+      const activeLoans = row.loans.filter((v) => v.payable > 0).map((v) => v.loan);
       const allocations = allocateFifoRepayment(
         activeLoans.map((l) => ({ ...l, repaid: l.repaid ?? 0 })),
         amt
@@ -297,15 +313,15 @@ export default function LoansScreen() {
     if (!user) return;
     const key = `given:${row.person.id}`;
     const amt = repayAmounts[key];
-    const date = repayDates[key] || new Date();
+    const date = repayDates[key] || defaultDateForMonth(selectedMonth);
     if (!amt || amt <= 0) return;
-    if (amt > row.outstanding) {
-      showToast(`Max is ${formatCurrency(row.outstanding)}`, 'error');
+    if (amt > row.payable) {
+      showToast(`Max is ${formatCurrency(row.payable)}`, 'error');
       return;
     }
 
     try {
-      const activeLoans = row.loans.filter((l) => !l.loanCleared);
+      const activeLoans = row.loans.filter((v) => v.payable > 0).map((v) => v.loan);
       const allocations = allocateFifoRepayment(
         activeLoans.map((l) => ({ ...l, repaid: l.loanRepaid ?? 0 })),
         amt
@@ -330,8 +346,8 @@ export default function LoansScreen() {
   const confirmClearGiven = async () => {
     if (!user || !clearTarget) return;
     try {
-      const now = new Date();
-      for (const loan of clearTarget.loans.filter((l) => !l.loanCleared)) {
+      const now = defaultDateForMonth(selectedMonth);
+      for (const { loan } of clearTarget.loans.filter((v) => !v.loan.loanCleared)) {
         const outstanding = Math.max(0, loan.amount - (loan.loanRepaid ?? 0));
         if (outstanding > 0) {
           await recordLoanGivenRepayment(
@@ -401,6 +417,10 @@ export default function LoansScreen() {
           onChange={setActiveTab}
         />
 
+        <View style={styles.monthRow}>
+          <MonthPicker currentMonth={selectedMonth} onMonthChange={setSelectedMonth} />
+        </View>
+
         {isLoading ? (
           <LoadingView />
         ) : (
@@ -460,12 +480,12 @@ export default function LoansScreen() {
             {/* Person Rows */}
             {activeTab === 'taken' ? (
               takenRows.length === 0 ? (
-                <EmptyState icon="💸" message="No loans taken yet." />
+                <EmptyState icon="💸" message="No loans taken up to this month." />
               ) : (
                 takenRows.map((row) => {
                   const key = `taken:${row.person.id}`;
                   const expanded = expandedIds.has(key);
-                  const repayDate = repayDates[key] || new Date();
+                  const repayDate = repayDates[key] || defaultDateForMonth(selectedMonth);
                   return (
                     <View
                       key={row.person.id}
@@ -533,7 +553,7 @@ export default function LoansScreen() {
                             },
                           ]}
                         >
-                          {row.outstanding > 0 && (
+                          {row.payable > 0 && (
                             <View
                               style={[
                                 styles.repayBox,
@@ -580,7 +600,7 @@ export default function LoansScreen() {
                           <Text style={[styles.historyLabel, { color: colors.textMuted }]}>
                             Transaction History
                           </Text>
-                          {row.loans.map((loan) => (
+                          {row.loans.map(({ loan, repaid, outstanding }) => (
                             <View
                               key={loan.id}
                               style={[
@@ -603,9 +623,9 @@ export default function LoansScreen() {
                                 <Text style={[styles.txAmt, { color: colors.text }]}>
                                   {formatCurrency(loan.amount)}
                                 </Text>
-                                {loan.repaid > 0 && (
+                                {repaid > 0 && (
                                   <Text style={[styles.txRepaid, { color: colors.success }]}>
-                                    Repaid: {formatCurrency(loan.repaid)}
+                                    Repaid: {formatCurrency(repaid)}
                                   </Text>
                                 )}
                                 {loan.isPreviousLoan && (
@@ -625,7 +645,7 @@ export default function LoansScreen() {
                                     </Text>
                                   </View>
                                 )}
-                                {loan.status === 'cleared' && (
+                                {outstanding <= 0 && (
                                   <View
                                     style={[
                                       styles.clearedPill,
@@ -654,13 +674,13 @@ export default function LoansScreen() {
             ) : givenRows.length === 0 ? (
               <EmptyState
                 icon="🤝"
-                message="No loans given yet. Record a loan or tag an expense as a loan."
+                message="No loans given up to this month. Record a loan or tag an expense as a loan."
               />
             ) : (
               givenRows.map((row) => {
                 const key = `given:${row.person.id}`;
                 const expanded = expandedIds.has(key);
-                const repayDate = repayDates[key] || new Date();
+                const repayDate = repayDates[key] || defaultDateForMonth(selectedMonth);
                 return (
                   <View
                     key={row.person.id}
@@ -730,7 +750,7 @@ export default function LoansScreen() {
                           },
                         ]}
                       >
-                        {row.outstanding > 0 && (
+                        {row.payable > 0 && (
                           <View
                             style={[
                               styles.repayBox,
@@ -788,7 +808,7 @@ export default function LoansScreen() {
                         <Text style={[styles.historyLabel, { color: colors.textMuted }]}>
                           Transaction History
                         </Text>
-                        {row.loans.map((loan) => (
+                        {row.loans.map(({ loan, repaid, outstanding }) => (
                           <View
                             key={loan.id}
                             style={[
@@ -811,9 +831,9 @@ export default function LoansScreen() {
                               <Text style={[styles.txAmt, { color: colors.text }]}>
                                 {formatCurrency(loan.amount)}
                               </Text>
-                              {loan.loanRepaid > 0 && (
+                              {repaid > 0 && (
                                 <Text style={[styles.txRepaid, { color: colors.success }]}>
-                                  Received: {formatCurrency(loan.loanRepaid)}
+                                  Received: {formatCurrency(repaid)}
                                 </Text>
                               )}
                               {loan.isPreviousLoan && (
@@ -833,7 +853,7 @@ export default function LoansScreen() {
                                   </Text>
                                 </View>
                               )}
-                              {loan.loanCleared && (
+                              {outstanding <= 0 && (
                                 <View
                                   style={[
                                     styles.clearedPill,
@@ -1011,7 +1031,7 @@ export default function LoansScreen() {
       <ConfirmModal
         visible={clearTarget !== null}
         title="Clear All Loans"
-        message={`Mark all outstanding loans for ${clearTarget?.person.name ?? ''} as fully repaid and add ${formatCurrency(clearTarget?.outstanding ?? 0)} to your current balance?`}
+        message={`Mark all outstanding loans for ${clearTarget?.person.name ?? ''} as fully repaid and add ${formatCurrency(clearTarget?.payable ?? 0)} to your current balance?`}
         confirmLabel="Clear All"
         destructive
         onConfirm={confirmClearGiven}
@@ -1077,6 +1097,9 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     fontSize: 13,
     fontWeight: '700',
+  },
+  monthRow: {
+    marginTop: 12,
   },
   body: {
     gap: 14,

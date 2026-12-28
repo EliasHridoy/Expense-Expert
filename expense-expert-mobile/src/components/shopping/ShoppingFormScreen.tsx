@@ -19,6 +19,7 @@ import {
   SubcategoryPicker,
 } from '../index';
 import { useAuth } from '../../context/AuthContext';
+import { useSelectedMonth } from '../../context/MonthContext';
 import { useCategories } from '../../context/CategoryContext';
 import { useSettings } from '../../context/SettingsContext';
 import { useToast } from '../../context/ToastContext';
@@ -38,7 +39,7 @@ import {
   updateShoppingList,
 } from '../../services/shoppingListService';
 import { calculateShoppingTotal } from '../../utils/calculations';
-import { toDate } from '../../utils/dateUtils';
+import { defaultDateForMonth, toDate } from '../../utils/dateUtils';
 import { selectionTap, successNotification } from '../../utils/haptics';
 
 function makeEmptyItem(): ShoppingItem {
@@ -64,6 +65,7 @@ export function ShoppingFormScreen({ listId }: ShoppingFormScreenProps) {
   const { showToast } = useToast();
   const router = useRouter();
 
+  const { selectedMonth } = useSelectedMonth();
   const isEditMode = Boolean(listId && listId !== 'new');
   const [isLoading, setIsLoading] = useState(isEditMode);
   const [isSaving, setIsSaving] = useState(false);
@@ -71,7 +73,7 @@ export function ShoppingFormScreen({ listId }: ShoppingFormScreenProps) {
   const [deleteConfirm, setDeleteConfirm] = useState(false);
 
   const [name, setName] = useState('Grocery Shopping');
-  const [date, setDate] = useState<Date>(new Date());
+  const [date, setDate] = useState<Date>(() => defaultDateForMonth(selectedMonth));
   const [category, setCategory] = useState<string>(ExpenseCategory.Food);
   const [subcategory, setSubcategory] = useState('');
   const [items, setItems] = useState<ShoppingItem[]>([

@@ -6,7 +6,7 @@ import { LoanTaken } from '../models/loan.model';
 import { SavingEntry } from '../models/saving.model';
 import { ShoppingList } from '../models/shopping-list.model';
 import { computeCategoryBreakdown, computeMonthSummary } from '../utils/calculations';
-import { getPastMonths } from '../utils/dateUtils';
+import { getCurrentMonth, getPastMonths } from '../utils/dateUtils';
 import { subscribeCollection, userPath } from './firestoreService';
 import { subscribeProfile } from './profileService';
 
@@ -94,9 +94,11 @@ export function subscribeMonthSummary(
 export function subscribeMonthlyTrend(
   uid: string,
   monthsCount: number = 6,
-  onData: (trend: MonthlyTrend[]) => void
+  onData: (trend: MonthlyTrend[]) => void,
+  endMonth: string = getCurrentMonth()
 ): () => void {
-  const monthKeys = getPastMonths(monthsCount);
+  const [endYear, endMonthNum] = endMonth.split('-').map(Number);
+  const monthKeys = getPastMonths(monthsCount, new Date(endYear, endMonthNum - 1, 1));
   const expByMonth = new Map<string, number>();
   const savByMonth = new Map<string, number>();
   const loadedMonths = new Set<string>();

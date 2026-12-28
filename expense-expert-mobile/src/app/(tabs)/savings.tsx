@@ -21,21 +21,23 @@ import {
   ScreenContainer,
 } from '../../components';
 import { useAuth } from '../../context/AuthContext';
+import { useSelectedMonth } from '../../context/MonthContext';
 import { useSettings } from '../../context/SettingsContext';
 import { useToast } from '../../context/ToastContext';
 import { useTheme } from '../../theme/ThemeContext';
 import { ExpenseCategory } from '../../models/expense.model';
-import { BankAccount, BankAccountWithTotal, SavingGoal } from '../../models/saving.model';
+import { BankAccount, BankAccountWithTotal, SavingEntry, SavingGoal } from '../../models/saving.model';
 import { addExpense } from '../../services/expenseService';
 import {
   addSavingEntry,
   deleteBankAccount,
   deleteGoal,
   subscribeAllGoals,
+  subscribeAllSavingEntries,
   subscribeBankAccounts,
-  subscribeGoalsActiveInMonth,
 } from '../../services/savingService';
-import { formatMonthLabel, getCurrentMonth } from '../../utils/dateUtils';
+import { goalsAsOf, isGoalVisible } from '../../utils/asOf';
+import { defaultDateForMonth, formatMonthLabel, getCurrentMonth } from '../../utils/dateUtils';
 import { successNotification } from '../../utils/haptics';
 
 export default function SavingsScreen() {
@@ -45,10 +47,10 @@ export default function SavingsScreen() {
   const { showToast } = useToast();
   const router = useRouter();
 
-  const [currentMonth, setCurrentMonth] = useState(getCurrentMonth());
+  const { selectedMonth: currentMonth, setSelectedMonth: setCurrentMonth } = useSelectedMonth();
   const [accounts, setAccounts] = useState<BankAccount[]>([]);
   const [allGoals, setAllGoals] = useState<SavingGoal[]>([]);
-  const [activeGoals, setActiveGoals] = useState<SavingGoal[]>([]);
+  const [entries, setEntries] = useState<SavingEntry[]>([]);
   const [isLoading, setIsLoading] = useState(true);
 
   // Quick Save Modal
@@ -88,17 +90,31 @@ export default function SavingsScreen() {
 
   useEffect(() => {
     if (!user) return;
-    return subscribeGoalsActiveInMonth(user.uid, currentMonth, setActiveGoals);
-  }, [user, currentMonth]);
+    return subscribeAllSavingEntries(user.uid, setEntries);
+  }, [user]);
+
+  const goalViews = useMemo(
+    () => goalsAsOf(allGoals, entries, currentMonth, getCurrentMonth()),
+    [allGoals, entries, currentMonth]
+  );
+
+  const activeGoals = useMemo(
+    () => goalViews.filter((g) => isGoalVisible(g, currentMonth)),
+    [goalViews, currentMonth]
+  );
 
   const accountsWithTotals = useMemo<BankAccountWithTotal[]>(() => {
     return accounts.map((acc) => {
-      const totalSaved = allGoals
+      const totalSaved = goalViews
         .filter((g) => g.bankAccountId === acc.id)
-        .reduce((sum, g) => sum + (g.savedAmount || 0), 0);
+        .reduce((sum, g) => sum + g.balance, 0);
       return { ...acc, totalSaved };
     });
-  }, [accounts, allGoals]);
+  }, [accounts, goalViews]);
+
+  // Never more than the goal held that month, nor more than it holds today.
+  const withdrawView = goalViews.find((g) => g.id === withdrawTarget?.id);
+  const available = withdrawView ? Math.min(withdrawView.balance, withdrawView.savedAmount) : 0;
 
   const handleConfirmSave = async () => {
     if (!user || !saveGoalTarget || !saveAmount || saveAmount <= 0) return;
@@ -109,7 +125,7 @@ export default function SavingsScreen() {
           goalId: saveGoalTarget.id,
           amount: saveAmount,
           type: 'deposit',
-          date: new Date(),
+          date: defaultDateForMonth(currentMonth),
           note: saveNote.trim(),
         },
         currentMonth
@@ -121,7 +137,7 @@ export default function SavingsScreen() {
           description: saveNote.trim() || `Saving deposit for ${saveGoalTarget.purpose}`,
           amount: saveAmount,
           category: ExpenseCategory.Savings,
-          date: new Date(),
+          date: defaultDateForMonth(currentMonth),
           isLoan: false,
           loanPersonId: null,
         });
@@ -137,7 +153,7 @@ export default function SavingsScreen() {
 
   const handleConfirmWithdraw = async () => {
     if (!user || !withdrawTarget || !withdrawAmount || withdrawAmount <= 0) return;
-    if (withdrawAmount > withdrawTarget.savedAmount) {
+    if (withdrawAmount > available) {
       showToast('Cannot withdraw more than saved amount', 'error');
       return;
     }
@@ -148,7 +164,7 @@ export default function SavingsScreen() {
           goalId: withdrawTarget.id,
           amount: withdrawAmount,
           type: 'withdrawal',
-          date: new Date(),
+          date: defaultDateForMonth(currentMonth),
           note: withdrawNote.trim(),
         },
         currentMonth
@@ -318,7 +334,7 @@ export default function SavingsScreen() {
                   {activeGoals.map((goal) => {
                     const pct =
                       goal.targetAmount > 0
-                        ? Math.min((goal.savedAmount / goal.targetAmount) * 100, 100)
+                        ? Math.min((goal.balance / goal.targetAmount) * 100, 100)
                         : 0;
                     return (
                       <View
@@ -346,7 +362,7 @@ export default function SavingsScreen() {
 
                         <View style={styles.goalAmountsRow}>
                           <Text style={[styles.goalSaved, { color: colors.text }]}>
-                            {formatCurrency(goal.savedAmount)}
+                            {formatCurrency(goal.balance)}
                           </Text>
                           <Text style={[styles.goalTarget, { color: colors.textMuted }]}>
                             of {formatCurrency(goal.targetAmount)}
@@ -383,7 +399,7 @@ export default function SavingsScreen() {
                             </Text>
                           </TouchableOpacity>
 
-                          {goal.savedAmount > 0 && (
+                          {Math.min(goal.balance, goal.savedAmount) > 0 && (
                             <TouchableOpacity
                               onPress={() => {
                                 setWithdrawTarget(goal);
@@ -509,7 +525,7 @@ export default function SavingsScreen() {
         title={`Withdraw from "${withdrawTarget?.purpose ?? ''}"`}
       >
         <Text style={[styles.availableHint, { color: colors.textMuted }]}>
-          Available: {formatCurrency(withdrawTarget?.savedAmount ?? 0)}
+          Available: {formatCurrency(available)}
         </Text>
         <CalculatorInput
           testID="withdraw-amount"
@@ -539,7 +555,7 @@ export default function SavingsScreen() {
           disabled={
             !withdrawAmount ||
             withdrawAmount <= 0 ||
-            withdrawAmount > (withdrawTarget?.savedAmount ?? 0)
+            withdrawAmount > available
           }
           style={[
             styles.modalSubmit,
@@ -548,7 +564,7 @@ export default function SavingsScreen() {
               opacity:
                 !withdrawAmount ||
                 withdrawAmount <= 0 ||
-                withdrawAmount > (withdrawTarget?.savedAmount ?? 0)
+                withdrawAmount > available
                   ? 0.5
                   : 1,
             },

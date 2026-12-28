@@ -18,6 +18,8 @@ import {
   SegmentedControl,
 } from '../index';
 import { useAuth } from '../../context/AuthContext';
+import { useSelectedMonth } from '../../context/MonthContext';
+import { defaultDateForMonth } from '../../utils/dateUtils';
 import { useSettings } from '../../context/SettingsContext';
 import { useToast } from '../../context/ToastContext';
 import { useTheme } from '../../theme/ThemeContext';
@@ -49,6 +51,7 @@ export function PreviousLoansManager() {
   const { colors } = useTheme();
   const { formatCurrency } = useSettings();
   const { showToast } = useToast();
+  const { selectedMonth } = useSelectedMonth();
 
   const [activeTab, setActiveTab] = useState<PrevTab>('taken');
   const [isLoading, setIsLoading] = useState(true);
@@ -59,7 +62,7 @@ export function PreviousLoansManager() {
   const [modalOpen, setModalOpen] = useState(false);
   const [amount, setAmount] = useState<number | null>(null);
   const [personId, setPersonId] = useState('');
-  const [date, setDate] = useState<Date>(new Date());
+  const [date, setDate] = useState<Date>(() => defaultDateForMonth(selectedMonth));
   const [note, setNote] = useState('');
   const [isSaving, setIsSaving] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<DeleteTarget | null>(null);
@@ -125,7 +128,7 @@ export function PreviousLoansManager() {
   const openModal = () => {
     setAmount(null);
     setPersonId('');
-    setDate(new Date());
+    setDate(defaultDateForMonth(selectedMonth));
     setNote('');
     setModalOpen(true);
   };

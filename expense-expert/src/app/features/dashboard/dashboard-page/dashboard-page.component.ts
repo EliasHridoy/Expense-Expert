@@ -1,4 +1,4 @@
-import { Component, inject, signal, OnInit } from '@angular/core';
+import { Component, inject, signal, OnInit, DestroyRef } from '@angular/core';
 import { DashboardService } from '../../../core/services/dashboard.service';
 import { MonthSummary, MonthlyTrend, CategoryBreakdown } from '../../../core/models/dashboard.model';
 import { SummaryCardsComponent } from '../summary-cards/summary-cards.component';
@@ -8,6 +8,9 @@ import { MonthPickerComponent } from '../../../shared/components/month-picker/mo
 import { LoadingSpinnerComponent } from '../../../shared/components/loading-spinner/loading-spinner.component';
 import { PageHeaderComponent } from '../../../shared/components/page-header/page-header.component';
 import { TourService } from '../../../core/services/tour.service';
+import { MonthService } from '../../../core/services/month.service';
+import { toObservable, takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { combineLatest, switchMap, tap } from 'rxjs';
 
 @Component({
   selector: 'app-dashboard-page',
@@ -52,7 +55,10 @@ export class DashboardPageComponent implements OnInit {
   private dashboardService = inject(DashboardService);
   private tourService = inject(TourService);
 
-  currentMonth = signal(this.getCurrentMonth());
+  private monthService = inject(MonthService);
+  private destroyRef = inject(DestroyRef);
+  currentMonth = this.monthService.selected;
+  private month$ = toObservable(this.currentMonth);
   summary = signal<MonthSummary | null>(null);
   trend = signal<MonthlyTrend[]>([]);
   categories = signal<CategoryBreakdown[]>([]);
@@ -64,33 +70,32 @@ export class DashboardPageComponent implements OnInit {
 
   onMonthChange(month: string): void {
     this.currentMonth.set(month);
-    this.loadData();
   }
 
+  // switchMap drops the previous month's listeners as soon as the month changes.
   private loadData(): void {
-    this.isLoading.set(true);
+    this.month$
+      .pipe(
+        tap(() => this.isLoading.set(true)),
+        switchMap((month) =>
+          combineLatest([
+            this.dashboardService.getCurrentMonthSummary(month),
+            this.dashboardService.getMonthlyTrend(6, month),
+            this.dashboardService.getCategoryBreakdown(month),
+          ])
+        ),
+        takeUntilDestroyed(this.destroyRef)
+      )
+      .subscribe(([summary, trend, categories]) => {
+        this.summary.set(summary);
+        this.trend.set(trend);
+        this.categories.set(categories);
+        this.isLoading.set(false);
 
-    this.dashboardService.getCurrentMonthSummary(this.currentMonth()).subscribe((summary) => {
-      this.summary.set(summary);
-      this.isLoading.set(false);
-
-      // Start tour after data loads
-      this.tourService.loadTourState().then(() => {
-        this.tourService.tryStartPageTour('dashboard');
+        // Start tour after data loads
+        this.tourService.loadTourState().then(() => {
+          this.tourService.tryStartPageTour('dashboard');
+        });
       });
-    });
-
-    this.dashboardService.getMonthlyTrend(6).subscribe((trend) => {
-      this.trend.set(trend);
-    });
-
-    this.dashboardService.getCategoryBreakdown(this.currentMonth()).subscribe((cats) => {
-      this.categories.set(cats);
-    });
-  }
-
-  private getCurrentMonth(): string {
-    const now = new Date();
-    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
   }
 }
