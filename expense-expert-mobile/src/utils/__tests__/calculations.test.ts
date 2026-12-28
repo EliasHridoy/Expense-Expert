@@ -456,4 +456,38 @@ describe('calculations', () => {
     expect(afterRepay.totalExpenses).toBe(200);
     expect(afterRepay.remaining).toBe(1950);
   });
+
+  it('coerces string amounts to numbers so carryover never concatenates strings', () => {
+    const profile: UserProfile = {
+      monthlySalary: 1000,
+      createdAt: new Date('2026-11-01T00:00:00Z'),
+      updatedAt: new Date('2026-11-01T00:00:00Z'),
+    };
+
+    const stringLoan: LoanTaken = {
+      id: 'l-str',
+      personId: 'p1',
+      amount: '1500' as unknown as number,
+      note: '',
+      date: new Date('2026-11-28T00:00:00Z'),
+      month: '2026-11',
+      repaid: 1500,
+      status: 'cleared',
+      createdAt: new Date('2026-11-28T00:00:00Z'),
+      updatedAt: new Date('2026-11-28T00:00:00Z'),
+    };
+
+    const summary = computeMonthSummary({
+      month: '2026-12',
+      allExpenses: [],
+      allSavingEntries: [],
+      allIncomeEntries: [],
+      allLoansTaken: [stringLoan],
+      profile,
+    });
+
+    expect(summary.previousMonthRemaining).toBe(2500);
+    expect(summary.totalIncome).toBe(3500);
+    expect(summary.remaining).toBe(3500);
+  });
 });
