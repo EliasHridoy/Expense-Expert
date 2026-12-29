@@ -105,3 +105,30 @@ test('expense CRUD with math expression, custom category, search, sort, group, a
   await expect(page.getByTestId('expenses-spent')).toContainText('-250');
   await expect(page.getByText('Gym Membership')).toHaveCount(0);
 });
+
+test('category picker lists the most used category first', async ({ page }) => {
+  await registerAndSkipOnboarding(page, { email: 'category-order@example.com' });
+
+  const openPicker = async (title: string) => {
+    await page.getByLabel('Add expense').locator('visible=true').first().click();
+    await page.getByPlaceholder('e.g., Grocery shopping').fill(title);
+    const amount = page.getByTestId('expense-amount-input');
+    await amount.fill('10');
+    await amount.blur();
+    await page.getByText('Continue').click();
+    await expect(page.getByText('Pick a category')).toBeVisible();
+  };
+  const card = (label: string) =>
+    page.getByText(label, { exact: true }).locator('visible=true').first();
+  const left = async (label: string) => (await card(label).boundingBox())!.x;
+
+  await openPicker('Bulb');
+  expect(await left('Food')).toBeLessThan(await left('Utilities'));
+  await card('Utilities').click();
+  await page.getByText('Continue').click();
+  await page.getByText('Save Expense').click();
+  await expect(page.getByTestId('kpi-expenses')).toContainText('-10');
+
+  await openPicker('Next');
+  await expect.poll(() => left('Utilities')).toBeLessThan(await left('Transport'));
+});

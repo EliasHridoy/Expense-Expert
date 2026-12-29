@@ -117,7 +117,13 @@ export class CategoryCardPickerComponent implements OnInit {
   categoryService = inject(CategoryService);
   private toastService = inject(ToastService);
 
-  @Input() selectedValue: string = '';
+  private selectedCategory = signal('');
+  @Input() set selectedValue(value: string) {
+    this.selectedCategory.set(value);
+  }
+  get selectedValue(): string {
+    return this.selectedCategory();
+  }
   @Output() selected = new EventEmitter<string>();
 
   showAddForm = signal(false);
@@ -128,7 +134,11 @@ export class CategoryCardPickerComponent implements OnInit {
 
   displayedCategories = computed(() => {
     const categories = this.categoryService.allCategories();
-    return this.showAllCategories() ? categories : categories.slice(0, 9);
+    if (this.showAllCategories()) return categories;
+
+    // The selected category is always shown, even when it is rarely used.
+    const index = categories.findIndex((c) => c.value === this.selectedCategory());
+    return index < 9 ? categories.slice(0, 9) : [...categories.slice(0, 8), categories[index]];
   });
 
   hasMoreCategories = computed(() => this.categoryService.allCategories().length > 9);
