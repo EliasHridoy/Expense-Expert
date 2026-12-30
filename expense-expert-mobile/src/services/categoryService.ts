@@ -1,6 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { orderBy } from 'firebase/firestore';
 import { EXPENSE_CATEGORIES } from '../models/expense.model';
+import { CategoryUse, countCategoryUsage } from '../utils/categoryUsage';
 import {
   addDocument,
   deleteDocument,
@@ -86,6 +87,16 @@ export function subscribeCategories(
     }));
     onData([...builtIn, ...custom]);
   });
+}
+
+/** How many expenses use each category, kept up to date as expenses change. */
+export function subscribeCategoryUsage(
+  uid: string,
+  onData: (usage: Map<string, number>) => void
+): () => void {
+  return subscribeCollection<CategoryUse>(userPath(uid, 'expenses'), [], (expenses) =>
+    onData(countCategoryUsage(expenses))
+  );
 }
 
 export async function addCategory(uid: string, name: string, icon: string): Promise<string> {

@@ -8,11 +8,13 @@ import {
   loadSubcategories,
   persistCustomSubcategory,
   subscribeCategories,
+  subscribeCategoryUsage,
 } from '../services/categoryService';
+import { sortByUsage } from '../utils/categoryUsage';
 import { useAuth } from './AuthContext';
 
 interface CategoryContextValue {
-  allCategories: CategoryItem[];
+  allCategories: CategoryItem[]; // most used first
   allSubcategories: string[];
   addCategory: (name: string, icon: string) => Promise<string>;
   deleteCategory: (id: string) => Promise<void>;
@@ -24,21 +26,29 @@ const CategoryContext = createContext<CategoryContextValue | undefined>(undefine
 
 export function CategoryProvider({ children }: { children: React.ReactNode }) {
   const { user } = useAuth();
-  const [allCategories, setAllCategories] = useState<CategoryItem[]>(getBuiltInCategories);
+  const [categories, setCategories] = useState<CategoryItem[]>(getBuiltInCategories);
+  const [usage, setUsage] = useState<Map<string, number>>(() => new Map());
   const [allSubcategories, setAllSubcategories] = useState<string[]>(DEFAULT_SUBCATEGORIES);
 
   useEffect(() => {
     if (!user) {
-      setAllCategories(getBuiltInCategories());
+      setCategories(getBuiltInCategories());
+      setUsage(new Map());
       setAllSubcategories(DEFAULT_SUBCATEGORIES);
       return;
     }
 
-    const unsub = subscribeCategories(user.uid, setAllCategories);
+    const unsubCategories = subscribeCategories(user.uid, setCategories);
+    const unsubUsage = subscribeCategoryUsage(user.uid, setUsage);
     loadSubcategories(user.uid).then(setAllSubcategories);
 
-    return unsub;
+    return () => {
+      unsubCategories();
+      unsubUsage();
+    };
   }, [user]);
+
+  const allCategories = useMemo(() => sortByUsage(categories, usage), [categories, usage]);
 
   const addCategory = useCallback(
     async (name: string, icon: string) => {

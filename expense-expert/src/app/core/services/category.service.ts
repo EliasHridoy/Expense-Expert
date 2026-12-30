@@ -1,8 +1,10 @@
-import { Injectable, inject, signal } from '@angular/core';
-import { orderBy } from '@angular/fire/firestore';
+import { Injectable, computed, inject, signal } from '@angular/core';
+import { orderBy } from 'firebase/firestore';
+import { Subscription } from 'rxjs';
 import { FirestoreService } from './firestore.service';
 import { AuthService } from './auth.service';
 import { EXPENSE_CATEGORIES } from '../models/expense.model';
+import { CategoryUse, countCategoryUsage, sortByUsage } from '../../shared/utils/category-usage.util';
 
 export interface CategoryItem {
   value: string;
@@ -62,13 +64,19 @@ export class CategoryService {
   private firestoreService = inject(FirestoreService);
   private authService = inject(AuthService);
 
-  allCategories = signal<CategoryItem[]>(
+  private categories = signal<CategoryItem[]>(
     EXPENSE_CATEGORIES.map((c) => ({
       ...c,
       icon: BUILTIN_ICONS[c.value] || '📁',
       isCustom: false,
     }))
   );
+  private usage = signal<Map<string, number>>(new Map());
+  private subscriptions?: Subscription;
+  private loadedUid?: string;
+
+  /** Most used first. */
+  allCategories = computed(() => sortByUsage(this.categories(), this.usage()));
 
   allSubcategories = signal<string[]>(DEFAULT_SUBCATEGORIES);
 
@@ -77,7 +85,14 @@ export class CategoryService {
   }
 
   loadCategories(): void {
-    this.firestoreService
+    // Every picker calls this when it opens: keep live listeners for the same user.
+    const uid = this.authService.currentUser()!.uid;
+    if (this.loadedUid === uid && this.subscriptions && !this.subscriptions.closed) return;
+    this.subscriptions?.unsubscribe();
+    if (this.loadedUid !== uid) this.usage.set(new Map());
+    this.loadedUid = uid;
+
+    this.subscriptions = this.firestoreService
       .getCollection<CustomCategory>(this.categoriesPath, orderBy('name', 'asc'))
       .subscribe((customs) => {
         const builtIn = EXPENSE_CATEGORIES.map((c) => ({
@@ -92,8 +107,14 @@ export class CategoryService {
           isCustom: true,
           id: c.id,
         }));
-        this.allCategories.set([...builtIn, ...custom]);
+        this.categories.set([...builtIn, ...custom]);
       });
+
+    this.subscriptions.add(
+      this.firestoreService
+        .getCollection<CategoryUse>(this.firestoreService.userPath(uid, 'expenses'))
+        .subscribe((expenses) => this.usage.set(countCategoryUsage(expenses)))
+    );
   }
 
   async addCategory(name: string, icon: string): Promise<string> {
