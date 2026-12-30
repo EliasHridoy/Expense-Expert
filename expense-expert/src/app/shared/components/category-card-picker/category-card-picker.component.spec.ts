@@ -8,6 +8,8 @@ import { ToastService } from '../../../core/services/toast.service';
 describe('CategoryCardPickerComponent', () => {
   const customs = ['Books', 'Gym', 'Pets', 'Rent'].map((name) => ({ id: name, name }));
   let expenses$: BehaviorSubject<{ category: string }[]>;
+  let getCollection: jasmine.Spy;
+  let uid: string;
 
   function createPicker(selectedValue: string) {
     const fixture = TestBed.createComponent(CategoryCardPickerComponent);
@@ -19,16 +21,20 @@ describe('CategoryCardPickerComponent', () => {
   beforeEach(() => {
     expenses$ = new BehaviorSubject<{ category: string }[]>([]);
     const categories$ = new BehaviorSubject(customs);
+    uid = 'u1';
+    getCollection = jasmine
+      .createSpy('getCollection')
+      .and.callFake((path: string) => (path.endsWith('/expenses') ? expenses$ : categories$));
     TestBed.configureTestingModule({
       imports: [CategoryCardPickerComponent],
       providers: [
-        { provide: AuthService, useValue: { currentUser: () => ({ uid: 'u1' }) } },
+        { provide: AuthService, useValue: { currentUser: () => ({ uid }) } },
         { provide: ToastService, useValue: {} },
         {
           provide: FirestoreService,
           useValue: {
             userPath: (uid: string, name: string) => `users/${uid}/${name}`,
-            getCollection: (path: string) => (path.endsWith('/expenses') ? expenses$ : categories$),
+            getCollection,
           },
         },
       ],
@@ -49,9 +55,17 @@ describe('CategoryCardPickerComponent', () => {
     expect(shown()).toContain('rent');
   });
 
-  it('replaces its listeners when another picker opens', () => {
+  it('reuses its listeners when another picker opens', () => {
     createPicker('food');
     createPicker('food');
+    expect(getCollection).toHaveBeenCalledTimes(2); // categories and expenses, once each
+  });
+
+  it('replaces its listeners when the user changes', () => {
+    createPicker('food');
+    uid = 'u2';
+    createPicker('food');
+    expect(getCollection).toHaveBeenCalledWith('users/u2/expenses');
     expect(expenses$.observers.length).toBe(1);
   });
 });

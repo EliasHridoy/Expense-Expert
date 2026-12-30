@@ -8,7 +8,7 @@ In every category picker (expense, shopping, draft forms), the most used categor
 - No stored counter: existing history counts immediately, edits and deletes stay correct, and web and mobile always agree.
 - Weight changes when an expense is saved, not when a card is tapped, so cards do not move while choosing.
 - Ties (including unused categories) keep the current order: built-in first, then custom by name.
-- Not counted, because the app sets their category rather than the user: loans given and loan repayments.
+- Not counted, because the app sets their category rather than the user: loans given and loan repayments. Savings deposits recorded as expenses do count, under Savings.
 
 ## Changes
 1. Shared pure helper `categoryUsage` in each app, with unit tests.

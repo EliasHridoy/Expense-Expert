@@ -85,9 +85,10 @@ export class CategoryService {
   }
 
   loadCategories(): void {
-    // Every picker calls this when it opens, so replace the previous listeners.
-    this.subscriptions?.unsubscribe();
+    // Every picker calls this when it opens: keep live listeners for the same user.
     const uid = this.authService.currentUser()!.uid;
+    if (this.loadedUid === uid && this.subscriptions && !this.subscriptions.closed) return;
+    this.subscriptions?.unsubscribe();
     if (this.loadedUid !== uid) this.usage.set(new Map());
     this.loadedUid = uid;
 
